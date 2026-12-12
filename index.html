@@ -14,7 +14,11 @@
 
 <header class="topbar">
   <div class="topbar-inner">
-    <input id="businessName" class="business-name" placeholder="Your Business Name" />
+    <div class="topbar-row">
+      <input id="businessName" class="business-name" placeholder="Your Business Name" />
+      <button type="button" id="clientsBtn" class="icon-btn" aria-label="Client list">&#128101;</button>
+      <button type="button" id="historyBtn" class="icon-btn" aria-label="Saved calculations">&#128203;</button>
+    </div>
     <div class="topbar-sub">CFT Calculator</div>
   </div>
 </header>
@@ -108,15 +112,58 @@
     </div>
   </div>
   <div class="totalbar-actions">
-    <div id="partyNameWrap" class="party-wrap">
-      <input id="partyName" type="text" placeholder="Party / Customer name (optional)">
+    <div class="party-row">
+      <button type="button" id="micBtn" class="mic-btn" aria-label="Say the party name">&#127908;</button>
+      <div id="partyNameWrap" class="party-wrap">
+        <input id="partyName" type="text" list="partyList" autocomplete="off"
+               placeholder="Party name &mdash; type or pick">
+        <datalist id="partyList"></datalist>
+      </div>
     </div>
-    <button id="shareBtn" class="btn btn-whatsapp btn-block">Share via WhatsApp</button>
+    <div class="action-row">
+      <button id="shareBtn" class="btn btn-whatsapp">WhatsApp</button>
+      <button id="excelBtn" class="btn btn-excel">Excel</button>
+    </div>
   </div>
 </footer>
 
+<div class="sheet" id="clientsSheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <h2>Our Clients</h2>
+      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <p class="sheet-hint">One name on each line. Paste the whole list in one go.</p>
+    <textarea id="clientsText" rows="10" placeholder="Ramesh Timber&#10;Omkar Saw Mill&#10;Bela Bhai Jalau"></textarea>
+    <button type="button" id="clientsSave" class="btn btn-primary btn-block">Save list</button>
+  </div>
+</div>
+
+<div class="sheet" id="historySheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <h2>Saved Calculations</h2>
+      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <div id="historyList" class="sheet-list"></div>
+    <button type="button" id="exportAllBtn" class="btn btn-primary btn-block">Export all to Excel</button>
+  </div>
+</div>
+
+<div class="sheet" id="voiceSheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <h2 id="voiceHeard">Heard</h2>
+      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <p class="sheet-hint">Tap the right party. Next time the mic will know this name.</p>
+    <div id="voiceList" class="sheet-list"></div>
+  </div>
+</div>
+
 <canvas id="renderCanvas" style="display:none;"></canvas>
 
+<script src="core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

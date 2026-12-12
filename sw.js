@@ -1,8 +1,9 @@
-var CACHE_NAME = "cft-calc-v2";
+var CACHE_NAME = "cft-calc-v3";
 var ASSETS = [
   "./",
   "./index.html",
   "./style.css",
+  "./core.js",
   "./app.js",
   "./manifest.json",
   "./icons/icon.svg",

@@ -3,6 +3,10 @@
 
   var STORAGE_KEY = "cft_entries_v1";
   var BUSINESS_KEY = "cft_business_name_v1";
+  var CLIENTS_KEY = "cft_clients_v1";
+  var HISTORY_KEY = "cft_history_v1";
+  var PARTY_KEY = "cft_party_v1";
+  var CURRENT_KEY = "cft_current_id_v1";
 
   var els = {
     businessName: document.getElementById("businessName"),
@@ -27,11 +31,28 @@
     partyName: document.getElementById("partyName"),
     shareBtn: document.getElementById("shareBtn"),
     renderCanvas: document.getElementById("renderCanvas"),
+    partyList: document.getElementById("partyList"),
+    micBtn: document.getElementById("micBtn"),
+    excelBtn: document.getElementById("excelBtn"),
+    clientsBtn: document.getElementById("clientsBtn"),
+    clientsSheet: document.getElementById("clientsSheet"),
+    clientsText: document.getElementById("clientsText"),
+    clientsSave: document.getElementById("clientsSave"),
+    historyBtn: document.getElementById("historyBtn"),
+    historySheet: document.getElementById("historySheet"),
+    historyList: document.getElementById("historyList"),
+    exportAllBtn: document.getElementById("exportAllBtn"),
+    voiceSheet: document.getElementById("voiceSheet"),
+    voiceHeard: document.getElementById("voiceHeard"),
+    voiceList: document.getElementById("voiceList"),
   };
 
   var state = {
     lengthUnit: "ft",
     entries: [],
+    clients: [],
+    history: [],
+    currentId: "",
   };
 
   // ---------- persistence ----------
@@ -44,7 +65,22 @@
       }
       var biz = localStorage.getItem(BUSINESS_KEY);
       if (biz) els.businessName.value = biz;
+      state.clients = readJson(CLIENTS_KEY, []);
+      state.history = readJson(HISTORY_KEY, []);
+      state.currentId = localStorage.getItem(CURRENT_KEY) || "";
+      els.partyName.value = localStorage.getItem(PARTY_KEY) || "";
     } catch (e) {}
+  }
+
+  function readJson(key, fallback) {
+    try {
+      var v = JSON.parse(localStorage.getItem(key) || "null");
+      return Array.isArray(v) ? v : fallback;
+    } catch (e) { return fallback; }
+  }
+
+  function writeJson(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
 
   function saveEntries() {
@@ -60,16 +96,8 @@
   });
 
   // ---------- calculation ----------
-  function computeCft(width, thickness, length, lengthUnit, piecesPerBundle, bundles) {
-    var divisor = lengthUnit === "in" ? 1728 : 144;
-    var totalPieces = piecesPerBundle * bundles;
-    return (width * thickness * length * totalPieces) / divisor;
-  }
-
-  function fmt(n) {
-    if (!isFinite(n)) return "0.00";
-    return n.toFixed(2);
-  }
+  var computeCft = CftCore.computeCft;
+  var fmt = CftCore.fmt;
 
   // ---------- length unit toggle ----------
   els.lengthUnitToggle.addEventListener("click", function (e) {
@@ -160,6 +188,8 @@
     if (!state.entries.length) return;
     if (!confirm("Clear all entries and start a new calculation?")) return;
     state.entries = [];
+    state.currentId = "";
+    try { localStorage.removeItem(CURRENT_KEY); } catch (e) {}
     saveEntries();
     renderEntries();
   });
@@ -215,6 +245,7 @@
     els.totalPcs.textContent = totalPcs;
     els.totalBundles.textContent = totalBundles;
     els.shareBtn.disabled = state.entries.length === 0;
+    els.excelBtn.disabled = state.entries.length === 0;
   }
 
   function escapeHtml(s) {
@@ -241,6 +272,7 @@
   // ---------- WhatsApp share (image) ----------
   els.shareBtn.addEventListener("click", function () {
     if (!state.entries.length) return;
+    saveCurrent();
     shareAsImage();
   });
 
@@ -484,8 +516,263 @@
     return canvas;
   }
 
+
+  // ---------- party / clients ----------
+  els.partyName.addEventListener("input", function () {
+    try { localStorage.setItem(PARTY_KEY, els.partyName.value); } catch (e) {}
+  });
+
+  function setParty(name) {
+    els.partyName.value = name;
+    try { localStorage.setItem(PARTY_KEY, name); } catch (e) {}
+  }
+
+  function renderPartyList() {
+    els.partyList.innerHTML = "";
+    state.clients.forEach(function (c) {
+      var o = document.createElement("option");
+      o.value = c.name;
+      els.partyList.appendChild(o);
+    });
+  }
+
+  function findClient(name) {
+    var key = CftCore.normalizeName(name);
+    var found = null;
+    state.clients.forEach(function (c) {
+      if (CftCore.normalizeName(c.name) === key) found = c;
+    });
+    return found;
+  }
+
+  // every party typed on a saved calculation joins the list by itself
+  function addClient(name) {
+    if (!name || findClient(name)) return;
+    state.clients.push({ name: name, aliases: [] });
+    writeJson(CLIENTS_KEY, state.clients);
+    renderPartyList();
+  }
+
+  function addAlias(name, spoken) {
+    var c = findClient(name);
+    var heard = String(spoken || "").trim();
+    if (!c || !heard) return;
+    c.aliases = c.aliases || [];
+    if (c.aliases.indexOf(heard) < 0) {
+      c.aliases.push(heard);
+      writeJson(CLIENTS_KEY, state.clients);
+    }
+  }
+
+  els.clientsBtn.addEventListener("click", function () {
+    els.clientsText.value = state.clients.map(function (c) { return c.name; }).join("\n");
+    openSheet(els.clientsSheet);
+  });
+
+  els.clientsSave.addEventListener("click", function () {
+    state.clients = CftCore.parseClientList(els.clientsText.value, state.clients);
+    writeJson(CLIENTS_KEY, state.clients);
+    renderPartyList();
+    closeSheets();
+    showToast(state.clients.length + " clients saved");
+  });
+
+  // ---------- voice ----------
+  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) els.micBtn.hidden = true;
+
+  els.micBtn.addEventListener("click", function () {
+    if (!SpeechRec) return;
+    var rec = new SpeechRec();
+    rec.lang = "hi-IN";        // handles Hindi and Hinglish; English names come back in Latin
+    rec.interimResults = false;
+    rec.maxAlternatives = 5;
+    els.micBtn.classList.add("listening");
+    rec.onresult = function (ev) {
+      var res = ev.results[0];
+      var heard = [];
+      for (var i = 0; i < res.length; i++) heard.push(res[i].transcript);
+      var match = null;
+      for (var j = 0; j < heard.length && !match; j++) {
+        match = CftCore.matchParty(heard[j], state.clients);
+      }
+      if (match) { setParty(match); showToast("Party: " + match); return; }
+      askWhichParty(heard[0] || "");
+    };
+    rec.onerror = function (e) {
+      showToast(e && e.error === "not-allowed" ? "Allow the microphone to use voice" : "Could not hear it, try again");
+    };
+    rec.onend = function () { els.micBtn.classList.remove("listening"); };
+    try { rec.start(); } catch (e) { els.micBtn.classList.remove("listening"); }
+  });
+
+  // Name not recognised: let him tap the right party once, then remember how he said it
+  function askWhichParty(spoken) {
+    if (!state.clients.length) {
+      setParty(spoken);
+      showToast(spoken ? 'Heard "' + spoken + '"' : "Nothing heard");
+      return;
+    }
+    els.voiceHeard.textContent = spoken ? 'Heard: "' + spoken + '"' : "Not understood";
+    els.voiceList.innerHTML = "";
+    state.clients.forEach(function (c) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "sheet-row sheet-row-btn";
+      b.textContent = c.name;
+      b.addEventListener("click", function () {
+        setParty(c.name);
+        addAlias(c.name, spoken);
+        closeSheets();
+        showToast("Party: " + c.name);
+      });
+      els.voiceList.appendChild(b);
+    });
+    if (spoken) {
+      var keep = document.createElement("button");
+      keep.type = "button";
+      keep.className = "sheet-row sheet-row-btn sheet-row-plain";
+      keep.textContent = 'Use "' + spoken + '" as a new party';
+      keep.addEventListener("click", function () {
+        setParty(spoken);
+        closeSheets();
+      });
+      els.voiceList.appendChild(keep);
+    }
+    openSheet(els.voiceSheet);
+  }
+
+  // ---------- saved calculations ----------
+  function dateStr(ts) {
+    var d = new Date(ts);
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear();
+  }
+
+  function currentId() {
+    if (!state.currentId) {
+      state.currentId = Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+      try { localStorage.setItem(CURRENT_KEY, state.currentId); } catch (e) {}
+    }
+    return state.currentId;
+  }
+
+  // Sharing or exporting is "done" — no extra Save button for the munshi to learn.
+  // Same calculation saved twice just updates its record.
+  function saveCurrent() {
+    if (!state.entries.length) return;
+    var party = els.partyName.value.trim();
+    var rec = {
+      id: currentId(),
+      savedAt: Date.now(),
+      date: dateStr(Date.now()),
+      party: party,
+      business: els.businessName.value.trim(),
+      entries: state.entries.slice(),
+    };
+    var at = -1;
+    state.history.forEach(function (h, i) { if (h.id === rec.id) at = i; });
+    if (at >= 0) state.history[at] = rec; else state.history.unshift(rec);
+    writeJson(HISTORY_KEY, state.history);
+    addClient(party);
+  }
+
+  function calcTotal(rec) {
+    return (rec.entries || []).reduce(function (sum, e) { return sum + (e.cft || 0); }, 0);
+  }
+
+  els.historyBtn.addEventListener("click", function () {
+    renderHistory();
+    openSheet(els.historySheet);
+  });
+
+  function renderHistory() {
+    els.historyList.innerHTML = "";
+    if (!state.history.length) {
+      els.historyList.innerHTML = '<div class="empty-state">Nothing saved yet. Share or export a calculation and it is kept here.</div>';
+      els.exportAllBtn.disabled = true;
+      return;
+    }
+    els.exportAllBtn.disabled = false;
+    state.history.forEach(function (rec) {
+      var row = document.createElement("div");
+      row.className = "sheet-row";
+      row.innerHTML =
+        '<div class="sheet-row-main">' +
+          '<div class="sheet-row-title">' + escapeHtml(rec.party || "(no party)") + "</div>" +
+          '<div class="sheet-row-sub">' + rec.date + "  ·  " + (rec.entries || []).length + " entries</div>" +
+        "</div>" +
+        '<div class="sheet-row-cft">' + fmt(calcTotal(rec)) + "</div>" +
+        '<button type="button" class="entry-delete" data-del="' + rec.id + '" aria-label="Delete">&times;</button>';
+      els.historyList.appendChild(row);
+    });
+  }
+
+  els.historyList.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-del]");
+    if (!btn) return;
+    var id = btn.getAttribute("data-del");
+    if (!confirm("Delete this saved calculation?")) return;
+    state.history = state.history.filter(function (h) { return h.id !== id; });
+    writeJson(HISTORY_KEY, state.history);
+    renderHistory();
+  });
+
+  // ---------- Excel (CSV) export ----------
+  els.excelBtn.addEventListener("click", function () {
+    if (!state.entries.length) return;
+    saveCurrent();
+    var party = els.partyName.value.trim();
+    exportCsv([{ date: dateStr(Date.now()), party: party, entries: state.entries }],
+      "CFT-" + (party ? party.replace(/[^\w]+/g, "-") + "-" : "") + dateStr(Date.now()).replace(/\//g, "-") + ".csv");
+  });
+
+  els.exportAllBtn.addEventListener("click", function () {
+    if (!state.history.length) return;
+    var calcs = state.history.slice().sort(function (a, b) { return a.savedAt - b.savedAt; });
+    exportCsv(calcs, "CFT-all-" + dateStr(Date.now()).replace(/\//g, "-") + ".csv");
+  });
+
+  function exportCsv(calcs, fileName) {
+    var csv = CftCore.buildCsv(calcs, els.businessName.value.trim());
+    var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    var text = (els.businessName.value.trim() || "CFT Calculation") + " — Excel file";
+    shareOrDownload(blob, fileName, text);
+  }
+
+  function shareOrDownload(blob, fileName, text) {
+    var file = null;
+    try { file = new File([blob], fileName, { type: blob.type }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: fileName, text: text }).then(function () {
+        showToast("Excel file sent");
+      }).catch(function (err) {
+        if (err && err.name === "AbortError") return;
+        downloadBlob(blob, fileName);
+        showToast("Excel file saved to your phone");
+      });
+      return;
+    }
+    downloadBlob(blob, fileName);
+    showToast("Excel file saved to your phone");
+  }
+
+  // ---------- sheets ----------
+  function openSheet(el) { el.hidden = false; }
+
+  function closeSheets() {
+    [els.clientsSheet, els.historySheet, els.voiceSheet].forEach(function (el) { el.hidden = true; });
+  }
+
+  [els.clientsSheet, els.historySheet, els.voiceSheet].forEach(function (el) {
+    el.addEventListener("click", function (e) {
+      if (e.target === el || e.target.closest("[data-close]")) closeSheets();
+    });
+  });
+
   // ---------- init ----------
   loadState();
+  renderPartyList();
   renderEntries();
   updateLivePreview();
 
