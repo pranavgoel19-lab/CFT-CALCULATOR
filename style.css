@@ -109,7 +109,9 @@ label {
 }
 
 input[type="number"],
-input[type="text"] {
+input[type="text"],
+input[type="email"],
+input[type="password"] {
   border: 1.5px solid var(--border);
   border-radius: 10px;
   padding: 10px 10px;
@@ -121,7 +123,9 @@ input[type="text"] {
   min-width: 0;
 }
 input[type="number"]:focus,
-input[type="text"]:focus {
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus {
   border-color: var(--wood);
   background: white;
 }
