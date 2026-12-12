@@ -1,0 +1,102 @@
+// The shared half of the app: who is signed in, and the client list every
+// phone follows. Deliberately a thin wrapper — app.js never touches Firebase
+// directly, and everything still works from the phone's own copy when there
+// is no signal.
+window.CftCloud = (function () {
+  "use strict";
+
+  var CONFIG = {
+    apiKey: "AIzaSyA5PhrG_q9rp--Wj-Pkm4qvxWDV6WNN73A",
+    authDomain: "cft-calculator-e03b9.firebaseapp.com",
+    projectId: "cft-calculator-e03b9",
+    storageBucket: "cft-calculator-e03b9.firebasestorage.app",
+    messagingSenderId: "395290334285",
+    appId: "1:395290334285:web:cabf2c3a5debddc094f804"
+  };
+
+  var OWNER_EMAIL = "owner@cftcalc.app";
+  var CLIENTS_DOC = "config/clients";
+
+  var db = null;
+  var auth = null;
+  var user = null;
+  var authWatchers = [];
+  var clientWatchers = [];
+  var stopClients = null;
+
+  function available() {
+    return typeof firebase !== "undefined" && !!firebase.initializeApp;
+  }
+
+  function init() {
+    if (!available()) return false;
+    firebase.initializeApp(CONFIG);
+    auth = firebase.auth();
+    db = firebase.firestore();
+    // keeps the last client list and queues writes while the yard has no signal
+    db.enablePersistence({ synchronizeTabs: true }).catch(function () {});
+    auth.onAuthStateChanged(function (u) {
+      user = u || null;
+      if (stopClients) { stopClients(); stopClients = null; }
+      if (user) watchClients();
+      authWatchers.forEach(function (cb) { cb(user); });
+    });
+    return true;
+  }
+
+  function signIn(email, password) {
+    if (!auth) return Promise.reject(new Error("offline"));
+    // the session is kept until someone signs out, so a munshi signs in once ever
+    return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(function () {
+      return auth.signInWithEmailAndPassword(String(email).trim(), password);
+    });
+  }
+
+  function signOut() {
+    return auth ? auth.signOut() : Promise.resolve();
+  }
+
+  function watchClients() {
+    stopClients = db.doc(CLIENTS_DOC).onSnapshot(function (snap) {
+      var names = (snap.exists && snap.data().names) || [];
+      clientWatchers.forEach(function (cb) { cb(names); });
+    }, function () {});
+  }
+
+  function saveClients(names) {
+    if (!db || !isOwner()) return Promise.reject(new Error("not the owner"));
+    return db.doc(CLIENTS_DOC).set({
+      names: names,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedBy: user ? user.email : "",
+    });
+  }
+
+  function isOwner() {
+    return !!user && user.email === OWNER_EMAIL;
+  }
+
+  function message(err) {
+    var code = (err && err.code) || "";
+    if (code === "auth/invalid-email") return "That does not look like one of the app's logins";
+    if (code === "auth/invalid-credential" || code === "auth/wrong-password" ||
+        code === "auth/user-not-found") return "Wrong login or password";
+    if (code === "auth/network-request-failed") return "No internet — connect and try again";
+    if (code === "auth/too-many-requests") return "Too many tries, wait a minute";
+    return "Could not sign in, try again";
+  }
+
+  return {
+    init: init,
+    available: available,
+    signIn: signIn,
+    signOut: signOut,
+    saveClients: saveClients,
+    isOwner: isOwner,
+    ownerEmail: OWNER_EMAIL,
+    user: function () { return user; },
+    onAuth: function (cb) { authWatchers.push(cb); if (user) cb(user); },
+    onClients: function (cb) { clientWatchers.push(cb); },
+    message: message,
+  };
+})();

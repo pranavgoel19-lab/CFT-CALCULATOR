@@ -1,9 +1,10 @@
-var CACHE_NAME = "cft-calc-v4";
+var CACHE_NAME = "cft-calc-v5";
 var ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./core.js",
+  "./cloud.js",
   "./app.js",
   "./manifest.json",
   "./icons/icon.svg",
@@ -34,6 +35,10 @@ self.addEventListener("activate", function (event) {
 // when the phone is offline (e.g. no signal on the yard/warehouse floor).
 self.addEventListener("fetch", function (event) {
   if (event.request.method !== "GET") return;
+  // Firebase's own scripts and calls are left to the browser: caching them
+  // buys nothing, and with no signal the app falls back to this phone's own
+  // copy of the client list anyway.
+  if (event.request.url.indexOf(self.location.origin) !== 0) return;
   // cache: "no-store" matters as much as network-first here. GitHub Pages
   // serves these files with max-age=600, so a plain fetch can be answered by
   // the browser's own HTTP cache — which is how a phone ended up running a

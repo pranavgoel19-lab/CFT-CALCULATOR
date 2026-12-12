@@ -552,3 +552,67 @@ input[type="text"]:focus {
 }
 .party-head-row td.col-cft { text-align: right; text-transform: none; }
 .entry-table tbody tr.party-head-row:nth-child(even) { background: none; }
+
+/* ---- one-time setup screen ---- */
+.signin {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: linear-gradient(160deg, var(--wood), var(--wood-dark));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+.signin[hidden] { display: none; }
+.signin-card {
+  background: white;
+  border-radius: 18px;
+  padding: 22px 18px;
+  width: 100%;
+  max-width: 380px;
+}
+.signin-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--wood-dark);
+}
+.signin-hint {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 6px 0 16px;
+}
+.signin .field { margin-bottom: 12px; }
+.signin-error {
+  color: var(--danger);
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-top: 10px;
+  min-height: 18px;
+  text-align: center;
+}
+
+/* ---- who is signed in ---- */
+.who-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+.who-signout {
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--danger);
+  cursor: pointer;
+  padding: 4px;
+}
+.who-signout[hidden] { display: none; }

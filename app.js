@@ -3,6 +3,7 @@
 
   var STORAGE_KEY = "cft_entries_v1";
   var MILL_KEY = "cft_mill_v1";
+  var MUNSHI_KEY = "cft_munshi_v1";
   var CLIENTS_KEY = "cft_clients_v1";
   var HISTORY_KEY = "cft_history_v1";
   var PARTY_KEY = "cft_party_v1";
@@ -39,6 +40,15 @@
     clientsSheet: document.getElementById("clientsSheet"),
     clientsText: document.getElementById("clientsText"),
     clientsSave: document.getElementById("clientsSave"),
+    clientsHint: document.getElementById("clientsHint"),
+    whoAmI: document.getElementById("whoAmI"),
+    signoutBtn: document.getElementById("signoutBtn"),
+    signinScreen: document.getElementById("signinScreen"),
+    signinEmail: document.getElementById("signinEmail"),
+    signinPass: document.getElementById("signinPass"),
+    signinName: document.getElementById("signinName"),
+    signinBtn: document.getElementById("signinBtn"),
+    signinError: document.getElementById("signinError"),
     historyBtn: document.getElementById("historyBtn"),
     historySheet: document.getElementById("historySheet"),
     historyList: document.getElementById("historyList"),
@@ -50,6 +60,8 @@
     entries: [],
     clients: [],
     history: [],
+    munshi: "",
+    cloudOn: false,
     currentId: "",
   };
 
@@ -65,6 +77,7 @@
       state.clients = readJson(CLIENTS_KEY, []);
       state.history = readJson(HISTORY_KEY, []);
       state.currentId = localStorage.getItem(CURRENT_KEY) || "";
+      state.munshi = localStorage.getItem(MUNSHI_KEY) || "";
       setParty(localStorage.getItem(PARTY_KEY) || "");
     } catch (e) {}
   }
@@ -628,10 +641,78 @@
   });
 
   els.clientsSave.addEventListener("click", function () {
-    state.clients = CftCore.parseClientList(els.clientsText.value);
+    var parsed = CftCore.parseClientList(els.clientsText.value);
+    var names = parsed.map(function (c) { return c.name; });
+    if (state.cloudOn && !CftCloud.isOwner()) {
+      showToast("Only the owner's phone can change this list");
+      return;
+    }
+    state.clients = parsed;
     writeJson(CLIENTS_KEY, state.clients);
+    if (state.cloudOn) {
+      CftCloud.saveClients(names).then(function () {
+        showToast(names.length + " clients saved for every phone");
+      }).catch(function () {
+        showToast("Saved here — it will reach the other phones when there is signal");
+      });
+    } else {
+      showToast(names.length + " clients saved");
+    }
     closeSheets();
-    showToast(state.clients.length + " clients saved");
+  });
+
+  // ---------- cloud: who is signed in, and the shared client list ----------
+  function startCloud() {
+    if (!CftCloud.available() || !CftCloud.init()) return;   // no signal on first ever load: work on this phone alone
+    state.cloudOn = true;
+
+    CftCloud.onAuth(function (user) {
+      els.signinScreen.hidden = !!user;
+      if (!user) return;
+      els.whoAmI.textContent = (state.munshi ? state.munshi + " — " : "") + user.email;
+      els.signoutBtn.hidden = false;
+      applyRole();
+    });
+
+    CftCloud.onClients(function (names) {
+      state.clients = names.map(function (n) { return { name: n }; });
+      writeJson(CLIENTS_KEY, state.clients);                  // kept for the next time there is no signal
+      if (!els.partyOptions.hidden) renderPartyOptions(els.partySearch.value);
+      if (!els.clientsSheet.hidden) els.clientsText.value = names.join("\n");
+    });
+
+    if (!CftCloud.user()) els.signinScreen.hidden = false;
+  }
+
+  function applyRole() {
+    var owner = CftCloud.isOwner();
+    els.clientsText.readOnly = !owner;
+    els.clientsSave.hidden = !owner;
+    els.clientsHint.textContent = owner
+      ? "One name on each line. Saving sends this list to every phone."
+      : "This list comes from the owner's phone and updates by itself.";
+  }
+
+  els.signinBtn.addEventListener("click", function () {
+    var email = els.signinEmail.value.trim();
+    var pass = els.signinPass.value;
+    if (!email || !pass) { els.signinError.textContent = "Type the login and password"; return; }
+    els.signinError.textContent = "";
+    els.signinBtn.disabled = true;
+    CftCloud.signIn(email, pass).then(function () {
+      state.munshi = els.signinName.value.trim();
+      try { localStorage.setItem(MUNSHI_KEY, state.munshi); } catch (e) {}
+      els.signinPass.value = "";
+    }).catch(function (err) {
+      els.signinError.textContent = CftCloud.message(err);
+    }).then(function () {
+      els.signinBtn.disabled = false;
+    });
+  });
+
+  els.signoutBtn.addEventListener("click", function () {
+    if (!confirm("Sign this phone out? The owner will have to set it up again.")) return;
+    CftCloud.signOut().then(function () { location.reload(); });
   });
 
   // ---------- saved calculations ----------
@@ -771,6 +852,7 @@
 
   // ---------- init ----------
   loadState();
+  startCloud();
   renderEntries();
   updateLivePreview();
 
