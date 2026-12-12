@@ -552,3 +552,18 @@ input[type="text"]:focus {
 }
 .party-head-row td.col-cft { text-align: right; text-transform: none; }
 .entry-table tbody tr.party-head-row:nth-child(even) { background: none; }
+
+.btn-link-wide {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--wood-dark);
+  cursor: pointer;
+}
+.btn-link-wide:active { color: var(--wood); }
