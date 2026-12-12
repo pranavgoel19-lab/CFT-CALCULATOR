@@ -2,14 +2,14 @@
   "use strict";
 
   var STORAGE_KEY = "cft_entries_v1";
-  var BUSINESS_KEY = "cft_business_name_v1";
+  var MILL_KEY = "cft_mill_v1";
   var CLIENTS_KEY = "cft_clients_v1";
   var HISTORY_KEY = "cft_history_v1";
   var PARTY_KEY = "cft_party_v1";
   var CURRENT_KEY = "cft_current_id_v1";
 
   var els = {
-    businessName: document.getElementById("businessName"),
+    millNo: document.getElementById("millNo"),
     width: document.getElementById("width"),
     thickness: document.getElementById("thickness"),
     length: document.getElementById("length"),
@@ -61,8 +61,7 @@
         var parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) state.entries = parsed;
       }
-      var biz = localStorage.getItem(BUSINESS_KEY);
-      if (biz) els.businessName.value = biz;
+      els.millNo.value = localStorage.getItem(MILL_KEY) || "";
       state.clients = readJson(CLIENTS_KEY, []);
       state.history = readJson(HISTORY_KEY, []);
       state.currentId = localStorage.getItem(CURRENT_KEY) || "";
@@ -87,11 +86,17 @@
     } catch (e) {}
   }
 
-  els.businessName.addEventListener("input", function () {
-    try {
-      localStorage.setItem(BUSINESS_KEY, els.businessName.value);
-    } catch (e) {}
+  els.millNo.addEventListener("input", function () {
+    try { localStorage.setItem(MILL_KEY, els.millNo.value.trim()); } catch (e) {}
   });
+
+  function currentMill() {
+    return els.millNo.value.trim();
+  }
+
+  function millLabel() {
+    return currentMill() ? "Mill " + currentMill() : "CFT Calculation";
+  }
 
   // ---------- calculation ----------
   var computeCft = CftCore.computeCft;
@@ -165,6 +170,7 @@
       bundles: v.bundles,
       note: v.note,
       party: currentParty(),
+      mill: currentMill(),
       cft: cft,
     });
     addClient(currentParty());
@@ -293,7 +299,7 @@
       var file = new File([blob], fileName, { type: "image/png" });
 
       var total = state.entries.reduce(function (sum, e) { return sum + e.cft; }, 0);
-      var shareText = (els.businessName.value.trim() || "CFT Calculation") +
+      var shareText = millLabel() +
         (partySummary() ? " - " + partySummary() : "") +
         " | Total: " + fmt(total) + " CFT";
 
@@ -372,8 +378,7 @@
     ctx.fillStyle = "#ffffff";
     ctx.textBaseline = "alphabetic";
     ctx.font = "bold 30px Arial";
-    var bizName = els.businessName.value.trim() || "Timber CFT Calculation";
-    ctx.fillText(bizName, 28, 52);
+    ctx.fillText(millLabel(), 28, 52);
 
     ctx.font = "16px Arial";
     ctx.globalAlpha = 0.9;
@@ -653,7 +658,7 @@
       savedAt: Date.now(),
       date: dateStr(Date.now()),
       party: partySummary(),
-      business: els.businessName.value.trim(),
+      mill: currentMill(),
       entries: state.entries.slice(),
     };
     var at = -1;
@@ -718,7 +723,7 @@
     saveCurrent();
     var party = partySummary();
     exportCsv([{ date: dateStr(Date.now()), party: "", entries: state.entries }],
-      "CFT-" + (party ? party.replace(/[^\w]+/g, "-") + "-" : "") + dateStr(Date.now()).replace(/\//g, "-") + ".csv");
+      "CFT-" + (currentMill() ? "Mill" + currentMill() + "-" : "") + (party ? party.replace(/[^\w]+/g, "-") + "-" : "") + dateStr(Date.now()).replace(/\//g, "-") + ".csv");
   });
 
   els.exportAllBtn.addEventListener("click", function () {
@@ -728,9 +733,9 @@
   });
 
   function exportCsv(calcs, fileName) {
-    var csv = CftCore.buildCsv(calcs, els.businessName.value.trim());
+    var csv = CftCore.buildCsv(calcs, millLabel());
     var blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    var text = (els.businessName.value.trim() || "CFT Calculation") + " — Excel file";
+    var text = millLabel() + " — Excel file";
     shareOrDownload(blob, fileName, text);
   }
 

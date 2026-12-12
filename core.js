@@ -56,7 +56,7 @@
     return order.map(function (k) { return byParty[k]; });
   }
 
-  var HEADERS = ["Date", "Party", "Sr", "Width (in)", "Thickness (in)", "Length",
+  var HEADERS = ["Date", "Mill", "Party", "Sr", "Width (in)", "Thickness (in)", "Length",
     "Length unit", "Pcs/Bundle", "Bundles", "Total pcs", "CFT", "Note"];
 
   function csvCell(v) {
@@ -77,11 +77,11 @@
         var pcs = (e.piecesPerBundle || 1) * (e.bundles || 1);
         totPcs += pcs;
         totCft += e.cft || 0;
-        lines.push([c.date, e.party || c.party || "", i + 1, e.width, e.thickness, e.length,
+        lines.push([c.date, e.mill || c.mill || "", e.party || c.party || "", i + 1, e.width, e.thickness, e.length,
           e.lengthUnit === "in" ? "in" : "ft", e.piecesPerBundle, e.bundles, pcs,
           fmt(e.cft), e.note || ""].map(csvCell).join(","));
       });
-      lines.push(["", "TOTAL", "", "", "", "", "", "", "", totPcs, fmt(totCft), ""].join(","));
+      lines.push(["", "", "TOTAL", "", "", "", "", "", "", "", totPcs, fmt(totCft), ""].join(","));
       lines.push("");
     });
     return "﻿" + lines.join("\r\n");
