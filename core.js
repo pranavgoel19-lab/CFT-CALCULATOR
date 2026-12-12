@@ -24,31 +24,36 @@
       .trim();
   }
 
-  function score(q, n) {
-    if (!q || !n) return 0;
-    if (q === n) return 1;
-    // only trust "one contains the other" for names long enough to be meant
-    if (Math.min(q.length, n.length) >= 4 && (q.indexOf(n) >= 0 || n.indexOf(q) >= 0)) return 0.9;
-    var qt = q.split(" ");
-    var nt = n.split(" ");
-    var hits = nt.filter(function (t) { return t.length > 2 && qt.indexOf(t) >= 0; }).length;
-    return hits ? hits / Math.max(qt.length, nt.length) : 0;
+  // Type "a" -> only parties starting with "a"; if none do, fall back to
+  // names containing it so a search can never come back empty-handed.
+  function filterClients(query, clients) {
+    var q = normalizeName(query);
+    var names = (clients || []).map(function (c) { return c.name; });
+    if (!q) return names;
+    var starts = names.filter(function (n) { return normalizeName(n).indexOf(q) === 0; });
+    if (starts.length) return starts;
+    return names.filter(function (n) { return normalizeName(n).indexOf(q) >= 0; });
   }
 
-  // Spoken (or typed) text -> a saved client's name, or null when unsure.
-  // clients: [{ name: "Ramesh Timber", aliases: ["रमेश टिम्बर"] }]
-  function matchParty(spoken, clients) {
-    var q = normalizeName(spoken);
-    if (!q) return null;
-    var best = null;
-    var bestScore = 0;
-    (clients || []).forEach(function (c) {
-      [c.name].concat(c.aliases || []).forEach(function (n) {
-        var s = score(q, normalizeName(n));
-        if (s > bestScore) { bestScore = s; best = c.name; }
-      });
+  // Entries in the order their party first appeared, so one list can hold
+  // several parties and each still reads as its own block.
+  function groupByParty(entries) {
+    var order = [];
+    var byParty = {};
+    (entries || []).forEach(function (e) {
+      var name = (e.party || "").trim();
+      var key = normalizeName(name) || "~none";
+      if (!byParty[key]) {
+        byParty[key] = { party: name, entries: [], cft: 0, pcs: 0, bundles: 0 };
+        order.push(key);
+      }
+      var g = byParty[key];
+      g.entries.push(e);
+      g.cft += e.cft || 0;
+      g.pcs += (e.piecesPerBundle || 1) * (e.bundles || 1);
+      g.bundles += e.bundles || 1;
     });
-    return bestScore >= 0.5 ? best : null;
+    return order.map(function (k) { return byParty[k]; });
   }
 
   var HEADERS = ["Date", "Party", "Sr", "Width (in)", "Thickness (in)", "Length",
@@ -72,7 +77,7 @@
         var pcs = (e.piecesPerBundle || 1) * (e.bundles || 1);
         totPcs += pcs;
         totCft += e.cft || 0;
-        lines.push([c.date, c.party, i + 1, e.width, e.thickness, e.length,
+        lines.push([c.date, e.party || c.party || "", i + 1, e.width, e.thickness, e.length,
           e.lengthUnit === "in" ? "in" : "ft", e.piecesPerBundle, e.bundles, pcs,
           fmt(e.cft), e.note || ""].map(csvCell).join(","));
       });
@@ -83,9 +88,7 @@
   }
 
   // One name per line -> client objects, keeping the voice aliases already learnt
-  function parseClientList(text, existing) {
-    var byName = {};
-    (existing || []).forEach(function (c) { byName[normalizeName(c.name)] = c; });
+  function parseClientList(text) {
     var seen = {};
     var out = [];
     String(text || "").split("\n").forEach(function (line) {
@@ -93,7 +96,7 @@
       var key = normalizeName(name);
       if (!key || seen[key]) return;
       seen[key] = true;
-      out.push({ name: name, aliases: (byName[key] && byName[key].aliases) || [] });
+      out.push({ name: name });
     });
     return out;
   }
@@ -102,7 +105,8 @@
     computeCft: computeCft,
     fmt: fmt,
     normalizeName: normalizeName,
-    matchParty: matchParty,
+    filterClients: filterClients,
+    groupByParty: groupByParty,
     buildCsv: buildCsv,
     parseClientList: parseClientList,
     HEADERS: HEADERS,

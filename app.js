@@ -28,11 +28,12 @@
     totalValue: document.getElementById("totalValue"),
     totalPcs: document.getElementById("totalPcs"),
     totalBundles: document.getElementById("totalBundles"),
-    partyName: document.getElementById("partyName"),
+    partySearch: document.getElementById("partySearch"),
+    partyClear: document.getElementById("partyClear"),
+    partyOptions: document.getElementById("partyOptions"),
+    partyCombo: document.getElementById("partyCombo"),
     shareBtn: document.getElementById("shareBtn"),
     renderCanvas: document.getElementById("renderCanvas"),
-    partyList: document.getElementById("partyList"),
-    micBtn: document.getElementById("micBtn"),
     excelBtn: document.getElementById("excelBtn"),
     clientsBtn: document.getElementById("clientsBtn"),
     clientsSheet: document.getElementById("clientsSheet"),
@@ -42,9 +43,6 @@
     historySheet: document.getElementById("historySheet"),
     historyList: document.getElementById("historyList"),
     exportAllBtn: document.getElementById("exportAllBtn"),
-    voiceSheet: document.getElementById("voiceSheet"),
-    voiceHeard: document.getElementById("voiceHeard"),
-    voiceList: document.getElementById("voiceList"),
   };
 
   var state = {
@@ -68,7 +66,7 @@
       state.clients = readJson(CLIENTS_KEY, []);
       state.history = readJson(HISTORY_KEY, []);
       state.currentId = localStorage.getItem(CURRENT_KEY) || "";
-      els.partyName.value = localStorage.getItem(PARTY_KEY) || "";
+      setParty(localStorage.getItem(PARTY_KEY) || "");
     } catch (e) {}
   }
 
@@ -166,8 +164,10 @@
       piecesPerBundle: v.piecesPerBundle,
       bundles: v.bundles,
       note: v.note,
+      party: currentParty(),
       cft: cft,
     });
+    addClient(currentParty());
 
     saveEntries();
     renderEntries();
@@ -204,7 +204,15 @@
     els.entryTable.style.display = state.entries.length ? "" : "none";
     els.emptyState.style.display = state.entries.length ? "none" : "";
 
-    state.entries.forEach(function (e, idx) {
+    CftCore.groupByParty(state.entries).forEach(function (g) {
+      var head = document.createElement("tr");
+      head.className = "party-head-row";
+      head.innerHTML =
+        '<td colspan="6">' + escapeHtml(g.party || "No party") + "</td>" +
+        '<td class="col-cft">' + fmt(g.cft) + "</td><td></td>";
+      els.entryTableBody.appendChild(head);
+
+      g.entries.forEach(function (e, idx) {
       var row = document.createElement("tr");
       row.innerHTML =
         "<td>" + (idx + 1) + "</td>" +
@@ -223,6 +231,7 @@
         noteRow.innerHTML = '<td colspan="8" class="col-note">' + escapeHtml(e.note) + "</td>";
         els.entryTableBody.appendChild(noteRow);
       }
+      });
     });
 
     updateTotal();
@@ -285,7 +294,7 @@
 
       var total = state.entries.reduce(function (sum, e) { return sum + e.cft; }, 0);
       var shareText = (els.businessName.value.trim() || "CFT Calculation") +
-        (els.partyName.value.trim() ? " - " + els.partyName.value.trim() : "") +
+        (partySummary() ? " - " + partySummary() : "") +
         " | Total: " + fmt(total) + " CFT";
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -328,10 +337,11 @@
     var noteRowHeight = 24;
     var noteRows = state.entries.filter(function (e) { return e.note; }).length;
     var headerHeight = 150;
-    var partyHeight = els.partyName.value.trim() ? 40 : 0;
+    var groups = CftCore.groupByParty(state.entries);
+    var partyBandHeight = 38;
     var colHeaderHeight = 34;
     var footerHeight = 130;
-    var height = headerHeight + partyHeight + colHeaderHeight +
+    var height = headerHeight + colHeaderHeight + groups.length * partyBandHeight +
       state.entries.length * rowHeight + noteRows * noteRowHeight + footerHeight;
 
     var canvas = els.renderCanvas;
@@ -378,15 +388,6 @@
 
     var y = headerHeight;
 
-    if (partyHeight) {
-      ctx.fillStyle = "#fff8ee";
-      ctx.fillRect(0, y, width, partyHeight);
-      ctx.fillStyle = woodDark;
-      ctx.font = "bold 16px Arial";
-      ctx.fillText("Party: " + els.partyName.value.trim(), 28, y + 26);
-      y += partyHeight;
-    }
-
     // column layout: # | W | T | L | Pcs | Bdl | CFT — grid edges define 7 columns
     var edges = [16, 60, 195, 330, 460, 550, 620, width - 16];
     var cols = [
@@ -414,7 +415,21 @@
 
     var rowSegments = [{ top: headerTop, bottom: y }]; // header row grid segment
 
-    state.entries.forEach(function (e, idx) {
+    groups.forEach(function (g) {
+      // party band: whose logs the rows under it are
+      ctx.fillStyle = "#fff3e2";
+      ctx.fillRect(0, y, width, partyBandHeight);
+      ctx.fillStyle = woodDark;
+      ctx.font = "bold 17px Arial";
+      ctx.textAlign = "left";
+      ctx.fillText(g.party || "No party", edges[0] + 8, y + 25);
+      ctx.textAlign = "right";
+      ctx.font = "bold 16px Arial";
+      ctx.fillText(fmt(g.cft) + " CFT", cols[6].x, y + 25);
+      ctx.textAlign = "left";
+      y += partyBandHeight;
+
+      g.entries.forEach(function (e, idx) {
       if (idx % 2 === 0) {
         ctx.fillStyle = stripe;
         ctx.fillRect(0, y, width, rowHeight);
@@ -450,6 +465,7 @@
         ctx.fillText("Note: " + e.note, edges[0] + 8, y + 16);
         y += noteRowHeight;
       }
+      });
     });
 
     var gridBottom = y;
@@ -518,23 +534,72 @@
 
 
   // ---------- party / clients ----------
-  els.partyName.addEventListener("input", function () {
-    try { localStorage.setItem(PARTY_KEY, els.partyName.value); } catch (e) {}
-  });
+  // A plain combobox: tap to see every client and scroll, or type to narrow
+  // the list down. Native <select> cannot be searched and <datalist> is a
+  // thin strip on a phone, so the list is drawn here.
+  function currentParty() {
+    return els.partySearch.value.trim();
+  }
 
   function setParty(name) {
-    els.partyName.value = name;
+    els.partySearch.value = name;
+    els.partyClear.hidden = !name;
     try { localStorage.setItem(PARTY_KEY, name); } catch (e) {}
   }
 
-  function renderPartyList() {
-    els.partyList.innerHTML = "";
-    state.clients.forEach(function (c) {
-      var o = document.createElement("option");
-      o.value = c.name;
-      els.partyList.appendChild(o);
+  function renderPartyOptions(query) {
+    var names = CftCore.filterClients(query, state.clients);
+    els.partyOptions.innerHTML = "";
+    if (!state.clients.length) {
+      els.partyOptions.innerHTML = '<div class="combo-empty">No clients saved yet — add them with the 👥 button at the top.</div>';
+      return;
+    }
+    if (!names.length) {
+      els.partyOptions.innerHTML = '<div class="combo-empty">No party matches that. It will be added as a new one.</div>';
+      return;
+    }
+    names.forEach(function (name) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "combo-option";
+      b.textContent = name;
+      b.addEventListener("mousedown", function (ev) { ev.preventDefault(); }); // keep focus, avoid blur race
+      b.addEventListener("click", function () {
+        setParty(name);
+        closePartyList();
+      });
+      els.partyOptions.appendChild(b);
     });
   }
+
+  function openPartyList() {
+    renderPartyOptions(els.partySearch.value);
+    els.partyOptions.hidden = false;
+    els.partyCombo.classList.add("open");
+  }
+
+  function closePartyList() {
+    els.partyOptions.hidden = true;
+    els.partyCombo.classList.remove("open");
+  }
+
+  els.partySearch.addEventListener("focus", openPartyList);
+  els.partySearch.addEventListener("click", openPartyList);
+  els.partySearch.addEventListener("input", function () {
+    els.partyClear.hidden = !els.partySearch.value;
+    openPartyList();
+  });
+  els.partySearch.addEventListener("blur", function () {
+    setTimeout(closePartyList, 150);
+    try { localStorage.setItem(PARTY_KEY, currentParty()); } catch (e) {}
+  });
+  els.partySearch.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); els.partySearch.blur(); }
+  });
+  els.partyClear.addEventListener("click", function () {
+    setParty("");
+    els.partySearch.focus();
+  });
 
   function findClient(name) {
     var key = CftCore.normalizeName(name);
@@ -545,23 +610,11 @@
     return found;
   }
 
-  // every party typed on a saved calculation joins the list by itself
+  // a party typed by hand joins the saved list, so it is one tap next time
   function addClient(name) {
     if (!name || findClient(name)) return;
-    state.clients.push({ name: name, aliases: [] });
+    state.clients.push({ name: name });
     writeJson(CLIENTS_KEY, state.clients);
-    renderPartyList();
-  }
-
-  function addAlias(name, spoken) {
-    var c = findClient(name);
-    var heard = String(spoken || "").trim();
-    if (!c || !heard) return;
-    c.aliases = c.aliases || [];
-    if (c.aliases.indexOf(heard) < 0) {
-      c.aliases.push(heard);
-      writeJson(CLIENTS_KEY, state.clients);
-    }
   }
 
   els.clientsBtn.addEventListener("click", function () {
@@ -570,138 +623,11 @@
   });
 
   els.clientsSave.addEventListener("click", function () {
-    state.clients = CftCore.parseClientList(els.clientsText.value, state.clients);
+    state.clients = CftCore.parseClientList(els.clientsText.value);
     writeJson(CLIENTS_KEY, state.clients);
-    renderPartyList();
     closeSheets();
     showToast(state.clients.length + " clients saved");
   });
-
-  // ---------- voice ----------
-  // iOS Safari quirks this works around: it returns nothing at all unless
-  // interimResults is on, and a lang the phone has no dictation pack for just
-  // ends silently — so a Hindi run that hears nothing retries in English once.
-  var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) els.micBtn.hidden = true;
-
-  var listening = null;
-
-  els.micBtn.addEventListener("click", function () {
-    if (!SpeechRec) return;
-    if (listening) { stopListening(); return; }
-    openVoiceSheet("\uD83C\uDFA4 Listening\u2026 say the party name");
-    startListening("hi-IN", true);
-  });
-
-  function stopListening() {
-    var rec = listening;
-    listening = null;
-    els.micBtn.classList.remove("listening");
-    if (rec) { try { rec.abort(); } catch (e) {} }
-  }
-
-  function startListening(lang, mayRetry) {
-    var rec;
-    try { rec = new SpeechRec(); } catch (e) { askWhichParty(""); return; }
-    var heard = "";
-    var failed = "";
-    rec.lang = lang;
-    rec.continuous = false;
-    rec.interimResults = true;
-    rec.maxAlternatives = 1;
-
-    rec.onresult = function (ev) {
-      for (var i = ev.resultIndex; i < ev.results.length; i++) {
-        var t = ev.results[i][0] && ev.results[i][0].transcript;
-        if (t && t.trim()) heard = t.trim();
-      }
-      if (heard) els.voiceHeard.textContent = '\u201C' + heard + '\u201D';
-    };
-
-    rec.onerror = function (e) { failed = (e && e.error) || "error"; };
-
-    rec.onend = function () {
-      clearTimeout(rec.__timer);
-      if (listening !== rec) return;        // superseded by stop or a retry
-      listening = null;
-      els.micBtn.classList.remove("listening");
-      if (heard) { finishVoice(heard); return; }
-      if (failed === "not-allowed" || failed === "service-not-allowed") {
-        closeSheets();
-        showToast("Allow the microphone for this site, then tap the mic again");
-        return;
-      }
-      if (mayRetry) { startListening("en-IN", false); return; }
-      askWhichParty("");
-    };
-
-    listening = rec;
-    els.micBtn.classList.add("listening");
-    rec.__timer = setTimeout(function () { try { rec.stop(); } catch (e) {} }, 8000);
-    try {
-      rec.start();
-    } catch (e) {
-      clearTimeout(rec.__timer);
-      listening = null;
-      els.micBtn.classList.remove("listening");
-      askWhichParty("");
-    }
-  }
-
-  function finishVoice(spoken) {
-    var match = CftCore.matchParty(spoken, state.clients);
-    if (match) {
-      setParty(match);
-      closeSheets();
-      showToast("Party: " + match);
-      return;
-    }
-    askWhichParty(spoken);
-  }
-
-  // The sheet opens the moment he taps the mic, with every client already
-  // listed — voice fills it in if it works, and he can tap the name if it does
-  // not. Tapping a name after a wrong or missed hearing teaches it that name.
-  function openVoiceSheet(heading, spoken) {
-    els.voiceHeard.textContent = heading;
-    els.voiceList.innerHTML = "";
-    state.clients.forEach(function (c) {
-      var b = document.createElement("button");
-      b.type = "button";
-      b.className = "sheet-row sheet-row-btn";
-      b.textContent = c.name;
-      b.addEventListener("click", function () {
-        stopListening();
-        setParty(c.name);
-        if (spoken) addAlias(c.name, spoken);
-        closeSheets();
-        showToast("Party: " + c.name);
-      });
-      els.voiceList.appendChild(b);
-    });
-    if (spoken) {
-      var keep = document.createElement("button");
-      keep.type = "button";
-      keep.className = "sheet-row sheet-row-btn sheet-row-plain";
-      keep.textContent = 'Use \u201C' + spoken + '\u201D as a new party';
-      keep.addEventListener("click", function () {
-        setParty(spoken);
-        closeSheets();
-      });
-      els.voiceList.appendChild(keep);
-    }
-    els.voiceSheet.hidden = false;
-  }
-
-  function askWhichParty(spoken) {
-    if (!state.clients.length) {
-      closeSheets();
-      if (spoken) { setParty(spoken); showToast('Heard \u201C' + spoken + '\u201D'); }
-      else showToast("Nothing heard \u2014 say the party name again");
-      return;
-    }
-    openVoiceSheet(spoken ? 'Heard: \u201C' + spoken + '\u201D' : "Not heard \u2014 tap the party", spoken);
-  }
 
   // ---------- saved calculations ----------
   function dateStr(ts) {
@@ -722,12 +648,11 @@
   // Same calculation saved twice just updates its record.
   function saveCurrent() {
     if (!state.entries.length) return;
-    var party = els.partyName.value.trim();
     var rec = {
       id: currentId(),
       savedAt: Date.now(),
       date: dateStr(Date.now()),
-      party: party,
+      party: partySummary(),
       business: els.businessName.value.trim(),
       entries: state.entries.slice(),
     };
@@ -735,7 +660,15 @@
     state.history.forEach(function (h, i) { if (h.id === rec.id) at = i; });
     if (at >= 0) state.history[at] = rec; else state.history.unshift(rec);
     writeJson(HISTORY_KEY, state.history);
-    addClient(party);
+  }
+
+  // "Ramesh Timber" / "Ramesh Timber + 2 more" — one line fit for a caption
+  function partySummary(entries) {
+    var groups = CftCore.groupByParty(entries || state.entries);
+    var named = groups.filter(function (g) { return g.party; });
+    if (!named.length) return "";
+    if (named.length === 1) return named[0].party;
+    return named[0].party + " + " + (named.length - 1) + " more";
   }
 
   function calcTotal(rec) {
@@ -783,8 +716,8 @@
   els.excelBtn.addEventListener("click", function () {
     if (!state.entries.length) return;
     saveCurrent();
-    var party = els.partyName.value.trim();
-    exportCsv([{ date: dateStr(Date.now()), party: party, entries: state.entries }],
+    var party = partySummary();
+    exportCsv([{ date: dateStr(Date.now()), party: "", entries: state.entries }],
       "CFT-" + (party ? party.replace(/[^\w]+/g, "-") + "-" : "") + dateStr(Date.now()).replace(/\//g, "-") + ".csv");
   });
 
@@ -822,11 +755,10 @@
   function openSheet(el) { el.hidden = false; }
 
   function closeSheets() {
-    if (listening) stopListening();
-    [els.clientsSheet, els.historySheet, els.voiceSheet].forEach(function (el) { el.hidden = true; });
+    [els.clientsSheet, els.historySheet].forEach(function (el) { el.hidden = true; });
   }
 
-  [els.clientsSheet, els.historySheet, els.voiceSheet].forEach(function (el) {
+  [els.clientsSheet, els.historySheet].forEach(function (el) {
     el.addEventListener("click", function (e) {
       if (e.target === el || e.target.closest("[data-close]")) closeSheets();
     });
@@ -834,7 +766,6 @@
 
   // ---------- init ----------
   loadState();
-  renderPartyList();
   renderEntries();
   updateLivePreview();
 

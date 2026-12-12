@@ -59,6 +59,15 @@
       </div>
     </div>
 
+    <div class="field party-field">
+      <label for="partySearch">Party</label>
+      <div class="combo" id="partyCombo">
+        <input id="partySearch" type="text" autocomplete="off" placeholder="Tap to choose the party">
+        <button type="button" id="partyClear" class="combo-clear" hidden aria-label="Clear party">&times;</button>
+        <div class="combo-list" id="partyOptions" hidden></div>
+      </div>
+    </div>
+
     <button type="button" id="noteToggle" class="btn-link-small">+ Add note</button>
     <div class="field note-field" id="noteField" hidden>
       <input id="note" type="text" placeholder="e.g. Teak, Lot 3">
@@ -112,14 +121,6 @@
     </div>
   </div>
   <div class="totalbar-actions">
-    <div class="party-row">
-      <button type="button" id="micBtn" class="mic-btn" aria-label="Say the party name">&#127908;</button>
-      <div id="partyNameWrap" class="party-wrap">
-        <input id="partyName" type="text" list="partyList" autocomplete="off"
-               placeholder="Party name &mdash; type or pick">
-        <datalist id="partyList"></datalist>
-      </div>
-    </div>
     <div class="action-row">
       <button id="shareBtn" class="btn btn-whatsapp">WhatsApp</button>
       <button id="excelBtn" class="btn btn-excel">Excel</button>
@@ -147,17 +148,6 @@
     </div>
     <div id="historyList" class="sheet-list"></div>
     <button type="button" id="exportAllBtn" class="btn btn-primary btn-block">Export all to Excel</button>
-  </div>
-</div>
-
-<div class="sheet" id="voiceSheet" hidden>
-  <div class="sheet-card">
-    <div class="sheet-head">
-      <h2 id="voiceHeard">Heard</h2>
-      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
-    </div>
-    <p class="sheet-hint">Tap the right party. Next time the mic will know this name.</p>
-    <div id="voiceList" class="sheet-list"></div>
   </div>
 </div>
 

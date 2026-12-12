@@ -8,33 +8,49 @@ assert.strictEqual(C.fmt(C.computeCft(6, 2, 120, "in", 1, 1)), "0.83");  // same
 assert.strictEqual(C.fmt(C.computeCft(6, 2, 10, "ft", 5, 2)), "8.33");   // 10 pieces
 assert.strictEqual(C.fmt(C.computeCft(6, 2, 10, "ft", 0, 0)), "0.83");   // blank pcs/bundles = 1
 
-// ---- party matching ----
+// ---- party search ----
 var clients = [
-  { name: "Ramesh Timber", aliases: [] },
-  { name: "Omkar Saw Mill", aliases: ["ओमकार"] },
-  { name: "Bela Bhai Jalau", aliases: [] },
+  { name: "Ramesh Timber" },
+  { name: "Rama Saw Mill" },
+  { name: "Bela Bhai Jalau" },
+  { name: "Gupta Traders" },
 ];
-assert.strictEqual(C.matchParty("ramesh timber", clients), "Ramesh Timber");
-assert.strictEqual(C.matchParty("M/s. Ramesh  Timber", clients), "Ramesh Timber");
-assert.strictEqual(C.matchParty("party ka naam bela bhai jalau hai", clients), "Bela Bhai Jalau");
-assert.strictEqual(C.matchParty("ओमकार", clients), "Omkar Saw Mill");        // learnt alias
-assert.strictEqual(C.matchParty("omkar", clients), "Omkar Saw Mill");
-assert.strictEqual(C.matchParty("gupta traders", clients), null);            // not ours
-assert.strictEqual(C.matchParty("", clients), null);
-assert.strictEqual(C.matchParty("om", [{ name: "Omkar Saw Mill" }]), null);   // too short to trust
+assert.strictEqual(C.filterClients("", clients).length, 4);                       // tap = whole list
+assert.deepStrictEqual(C.filterClients("ram", clients), ["Ramesh Timber", "Rama Saw Mill"]);
+assert.deepStrictEqual(C.filterClients("R", clients), ["Ramesh Timber", "Rama Saw Mill"]);
+assert.deepStrictEqual(C.filterClients("bela", clients), ["Bela Bhai Jalau"]);
+assert.deepStrictEqual(C.filterClients("traders", clients), ["Gupta Traders"]);   // no prefix hit, falls back
+assert.deepStrictEqual(C.filterClients("zzz", clients), []);
+
+// ---- grouping one list by party ----
+var mixed = [
+  { party: "Ramesh Timber", cft: 2, piecesPerBundle: 5, bundles: 1 },
+  { party: "Gupta Traders", cft: 3, piecesPerBundle: 2, bundles: 2 },
+  { party: "ramesh  timber", cft: 1, piecesPerBundle: 1, bundles: 1 },   // same party, typed loosely
+  { party: "", cft: 4, piecesPerBundle: 1, bundles: 1 },
+];
+var groups = C.groupByParty(mixed);
+assert.strictEqual(groups.length, 3);
+assert.strictEqual(groups[0].party, "Ramesh Timber");       // order of first appearance
+assert.strictEqual(groups[0].entries.length, 2);
+assert.strictEqual(C.fmt(groups[0].cft), "3.00");
+assert.strictEqual(groups[0].pcs, 6);
+assert.strictEqual(groups[1].party, "Gupta Traders");
+assert.strictEqual(groups[2].party, "");                    // unnamed bundles still counted
+assert.strictEqual(C.fmt(groups[2].cft), "4.00");
 
 // ---- client list ----
-var parsed = C.parseClientList(" Ramesh Timber \n\nOmkar Saw Mill\nramesh timber\n", clients);
+var parsed = C.parseClientList(" Ramesh Timber \n\nGupta Traders\nramesh timber\n");
 assert.strictEqual(parsed.length, 2);                       // blank + duplicate dropped
-assert.deepStrictEqual(parsed[1].aliases, ["ओमकार"]);        // alias survives a re-save
+assert.strictEqual(parsed[0].name, "Ramesh Timber");
 
 // ---- CSV ----
 var csv = C.buildCsv([{
   date: "12/12/2026",
-  party: 'Ramesh "Bhai", Timber',
+  party: "",
   entries: [
-    { width: 6, thickness: 2, length: 10, lengthUnit: "ft", piecesPerBundle: 5, bundles: 2, cft: 8.3333, note: "Teak\nLot 3" },
-    { width: 4, thickness: 2, length: 8, lengthUnit: "ft", piecesPerBundle: 1, bundles: 1, cft: 0.4444, note: "" },
+    { party: 'Ramesh "Bhai", Timber', width: 6, thickness: 2, length: 10, lengthUnit: "ft", piecesPerBundle: 5, bundles: 2, cft: 8.3333, note: "Teak\nLot 3" },
+    { party: "Gupta Traders", width: 4, thickness: 2, length: 8, lengthUnit: "ft", piecesPerBundle: 1, bundles: 1, cft: 0.4444, note: "" },
   ],
 }], "Goel Timber");
 var lines = csv.split("\r\n");
@@ -46,7 +62,7 @@ var totalLine = lines.filter(function (l) { return l.indexOf(",TOTAL,") === 0; }
 assert.ok(totalLine, "a TOTAL row per calculation");
 assert.ok(totalLine.indexOf(",11,8.78,") >= 0, "total pcs and CFT: " + totalLine);
 assert.ok(C.buildCsv([{ date: "1/1/2026", party: "-Risky",
-  entries: [{ width: 1, thickness: 1, length: 1, lengthUnit: "ft", piecesPerBundle: 1, bundles: 1, cft: 0.007 }] }]).indexOf("'-Risky") >= 0,
+  entries: [{ party: "-Risky", width: 1, thickness: 1, length: 1, lengthUnit: "ft", piecesPerBundle: 1, bundles: 1, cft: 0.007 }] }]).indexOf("'-Risky") >= 0,
   "a name starting with - is not left as an Excel formula");
 
 console.log("all tests passed");
