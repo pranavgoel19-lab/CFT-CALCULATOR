@@ -49,6 +49,13 @@
     signinName: document.getElementById("signinName"),
     signinBtn: document.getElementById("signinBtn"),
     signinError: document.getElementById("signinError"),
+    sentLine: document.getElementById("sentLine"),
+    masterBtn: document.getElementById("masterBtn"),
+    masterSheet: document.getElementById("masterSheet"),
+    masterDate: document.getElementById("masterDate"),
+    masterRefresh: document.getElementById("masterRefresh"),
+    masterBody: document.getElementById("masterBody"),
+    masterExport: document.getElementById("masterExport"),
     historyBtn: document.getElementById("historyBtn"),
     historySheet: document.getElementById("historySheet"),
     historyList: document.getElementById("historyList"),
@@ -205,7 +212,17 @@
   // ---------- clear all ----------
   els.clearAllBtn.addEventListener("click", function () {
     if (!state.entries.length) return;
-    if (!confirm("Clear all entries and start a new calculation?")) return;
+    var pending = unsentEntries().length;
+    if (state.cloudOn && pending) {
+      if (confirm(pending + (pending === 1 ? " row has" : " rows have") +
+          " not gone to the office yet.\n\nSend " +
+          (pending === 1 ? "it" : "them") + " now?")) {
+        submitToOffice();
+      } else if (!confirm("Clear without sending? The office will never see " +
+          (pending === 1 ? "that row" : "those rows") + ".")) {
+        return;
+      }
+    } else if (!confirm("Clear all entries and start a new calculation?")) return;
     state.entries = [];
     state.currentId = "";
     try { localStorage.removeItem(CURRENT_KEY); } catch (e) {}
@@ -260,6 +277,9 @@
     var btn = e.target.closest(".entry-delete");
     if (!btn) return;
     var id = btn.getAttribute("data-id");
+    state.entries.forEach(function (en) {
+      if (en.id === id && en.cloudId && state.cloudOn) CftCloud.removeEntry(en.cloudId);
+    });
     state.entries = state.entries.filter(function (en) { return en.id !== id; });
     saveEntries();
     renderEntries();
@@ -274,6 +294,54 @@
     els.totalBundles.textContent = totalBundles;
     els.shareBtn.disabled = state.entries.length === 0;
     els.excelBtn.disabled = state.entries.length === 0;
+    renderSentLine();
+  }
+
+  function unsentEntries() {
+    return state.entries.filter(function (e) { return !e.cloudId; });
+  }
+
+  function renderSentLine() {
+    if (!state.cloudOn || !state.entries.length) {
+      els.sentLine.textContent = "";
+      els.sentLine.className = "sent-line";
+      return;
+    }
+    var left = unsentEntries().length;
+    if (left) {
+      els.sentLine.textContent = left + (left === 1 ? " row not sent yet" : " rows not sent yet");
+      els.sentLine.className = "sent-line unsent";
+    } else {
+      els.sentLine.textContent = "Sent to the office \u2713";
+      els.sentLine.className = "sent-line sent";
+    }
+  }
+
+  function dayKey(ts) {
+    var d = new Date(ts);
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+
+  // Tapping WhatsApp or Excel is what finishes a shipment, so that is when
+  // the office gets it. Rows already sent are not sent twice.
+  function submitToOffice() {
+    if (!state.cloudOn || !CftCloud.user()) return;
+    var pending = unsentEntries();
+    if (!pending.length) return;
+    CftCloud.submitEntries(pending, {
+      munshi: state.munshi,
+      mill: currentMill(),
+      day: dayKey(Date.now()),
+    }).then(function (ids) {
+      ids.forEach(function (pair) {
+        state.entries.forEach(function (e) {
+          if (e.id === pair.localId) e.cloudId = pair.cloudId;
+        });
+      });
+      saveEntries();
+      renderSentLine();
+    }).catch(function () {});
   }
 
   function escapeHtml(s) {
@@ -301,6 +369,7 @@
   els.shareBtn.addEventListener("click", function () {
     if (!state.entries.length) return;
     saveCurrent();
+    submitToOffice();
     shareAsImage();
   });
 
@@ -688,6 +757,7 @@
     var owner = CftCloud.isOwner();
     els.clientsText.readOnly = !owner;
     els.clientsSave.hidden = !owner;
+    els.masterBtn.hidden = !owner;
     els.clientsHint.textContent = owner
       ? "One name on each line. Saving sends this list to every phone."
       : "This list comes from the owner's phone and updates by itself.";
@@ -802,6 +872,7 @@
   els.excelBtn.addEventListener("click", function () {
     if (!state.entries.length) return;
     saveCurrent();
+    submitToOffice();
     var party = partySummary();
     exportCsv([{ date: dateStr(Date.now()), party: "", entries: state.entries }],
       "CFT-" + (currentMill() ? "Mill" + currentMill() + "-" : "") + (party ? party.replace(/[^\w]+/g, "-") + "-" : "") + dateStr(Date.now()).replace(/\//g, "-") + ".csv");
@@ -837,14 +908,75 @@
     showToast("Excel file saved to your phone");
   }
 
+  // ---------- master sheet (owner only) ----------
+  els.masterBtn.addEventListener("click", function () {
+    if (!els.masterDate.value) els.masterDate.value = dayKey(Date.now());
+    openSheet(els.masterSheet);
+    loadMaster();
+  });
+
+  els.masterRefresh.addEventListener("click", loadMaster);
+  els.masterDate.addEventListener("change", loadMaster);
+
+  var masterEntries = [];
+
+  function loadMaster() {
+    var day = els.masterDate.value || dayKey(Date.now());
+    els.masterBody.innerHTML = '<div class="empty-state">Loading\u2026</div>';
+    CftCloud.fetchDay(day).then(function (rows) {
+      masterEntries = rows;
+      renderMaster();
+    }).catch(function () {
+      masterEntries = [];
+      els.masterBody.innerHTML = '<div class="empty-state">Could not load the day. Check the signal and tap Refresh.</div>';
+      els.masterExport.disabled = true;
+    });
+  }
+
+  function renderMaster() {
+    var groups = CftCore.masterByParty(masterEntries);
+    els.masterExport.disabled = !masterEntries.length;
+    if (!groups.length) {
+      els.masterBody.innerHTML = '<div class="empty-state">No entries sent for this day yet.</div>';
+      return;
+    }
+    var html = "";
+    var dayCft = 0;
+    groups.forEach(function (g) {
+      dayCft += g.cft;
+      html += '<div class="master-party"><span>' + escapeHtml(g.party || "No party") +
+        "</span><span>" + fmt(g.cft) + " CFT</span></div>";
+      g.rows.forEach(function (r) {
+        var size = r.width + '" x ' + r.thickness + '" x ' + r.length + (r.lengthUnit === "in" ? '"' : "'");
+        var sub = "Mill " + escapeHtml(r.mill || "-") + "  \u00b7  " + r.pcs + " pcs  \u00b7  " +
+          r.bundles + " bdl" + (r.count > 1 ? "  \u00b7  " + r.count + " entries" : "") +
+          (r.munshis.length ? "  \u00b7  " + escapeHtml(r.munshis.join(" / ")) : "");
+        html += '<div class="master-row"><span>' + size +
+          '<span class="master-row-sub">' + sub + "</span></span>" +
+          '<span class="master-row-cft">' + fmt(r.cft) + "</span></div>";
+      });
+    });
+    html += '<div class="master-day"><span>DAY TOTAL</span><span>' + fmt(dayCft) + " CFT</span></div>";
+    els.masterBody.innerHTML = html;
+  }
+
+  els.masterExport.addEventListener("click", function () {
+    if (!masterEntries.length) return;
+    var day = els.masterDate.value || dayKey(Date.now());
+    var shown = day.split("-").reverse().join("/");
+    var csv = CftCore.buildMasterCsv(masterEntries, shown, "Master sheet — " + shown);
+    shareOrDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }),
+      "CFT-master-" + day + ".csv", "Master sheet " + shown);
+  });
+
   // ---------- sheets ----------
   function openSheet(el) { el.hidden = false; }
 
   function closeSheets() {
-    [els.clientsSheet, els.historySheet].forEach(function (el) { el.hidden = true; });
+    [els.clientsSheet, els.historySheet, els.masterSheet].forEach(function (el) { el.hidden = true; });
   }
 
-  [els.clientsSheet, els.historySheet].forEach(function (el) {
+  [els.clientsSheet, els.historySheet, els.masterSheet].forEach(function (el) {
     el.addEventListener("click", function (e) {
       if (e.target === el || e.target.closest("[data-close]")) closeSheets();
     });

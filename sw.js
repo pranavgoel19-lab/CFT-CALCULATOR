@@ -1,4 +1,4 @@
-var CACHE_NAME = "cft-calc-v5";
+var CACHE_NAME = "cft-calc-v6";
 var ASSETS = [
   "./",
   "./index.html",

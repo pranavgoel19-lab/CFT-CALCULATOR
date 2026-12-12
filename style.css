@@ -620,3 +620,82 @@ input[type="password"]:focus {
   padding: 4px;
 }
 .who-signout[hidden] { display: none; }
+
+/* ---- sent / not sent ---- */
+.sent-line {
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  margin-bottom: 6px;
+  min-height: 15px;
+}
+.sent-line.unsent { color: #b26a00; }
+.sent-line.sent { color: #1d6f42; }
+
+/* ---- master sheet ---- */
+.master-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 12px;
+}
+.master-controls input {
+  flex: 1;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--wood-light);
+  font-family: inherit;
+  font-size: 15px;
+  padding: 9px 10px;
+  color: var(--ink);
+}
+.btn-link-inline {
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--wood-dark);
+  cursor: pointer;
+  padding: 8px 4px;
+}
+.master-party {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  background: var(--wood-light);
+  color: var(--wood-dark);
+  font-weight: 800;
+  font-size: 13px;
+  text-transform: uppercase;
+  padding: 9px 10px;
+  border-radius: 8px;
+  margin: 12px 0 2px;
+}
+.master-party span:last-child { text-transform: none; font-size: 15px; }
+.master-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.master-row-sub {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.master-row-cft { font-weight: 800; color: var(--wood-dark); white-space: nowrap; }
+.master-day {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--wood-dark);
+  padding: 12px 10px;
+  border-top: 2px solid var(--border);
+  margin-top: 8px;
+}

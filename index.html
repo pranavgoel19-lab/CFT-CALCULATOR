@@ -39,6 +39,7 @@
       <input id="millNo" class="business-name" inputmode="numeric" placeholder="Mill No." />
       <button type="button" id="clientsBtn" class="icon-btn" aria-label="Client list">&#128101;</button>
       <button type="button" id="historyBtn" class="icon-btn" aria-label="Saved calculations">&#128203;</button>
+      <button type="button" id="masterBtn" class="icon-btn" aria-label="Master sheet" hidden>&#128202;</button>
     </div>
     <div class="topbar-sub">CFT Calculator</div>
   </div>
@@ -142,6 +143,7 @@
     </div>
   </div>
   <div class="totalbar-actions">
+    <div class="sent-line" id="sentLine"></div>
     <div class="action-row">
       <button id="shareBtn" class="btn btn-whatsapp">WhatsApp</button>
       <button id="excelBtn" class="btn btn-excel">Excel</button>
@@ -170,6 +172,21 @@
     </div>
     <div id="historyList" class="sheet-list"></div>
     <button type="button" id="exportAllBtn" class="btn btn-primary btn-block">Export all to Excel</button>
+  </div>
+</div>
+
+<div class="sheet" id="masterSheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <h2>Master Sheet</h2>
+      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <div class="master-controls">
+      <input id="masterDate" type="date">
+      <button type="button" id="masterRefresh" class="btn-link-inline">Refresh</button>
+    </div>
+    <div id="masterBody" class="sheet-list"></div>
+    <button type="button" id="masterExport" class="btn btn-primary btn-block">Export master Excel</button>
   </div>
 </div>
 
