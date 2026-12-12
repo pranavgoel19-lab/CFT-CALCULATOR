@@ -101,12 +101,104 @@
     return out;
   }
 
+  // ---- master sheet ----
+  // Identical work merges into one line: same mill, same party, same size.
+  // Across munshis, because it is the same stack of wood however many people
+  // measured it — never across mills, or the mill column would stop meaning
+  // anything. Pcs/Bundle is dropped on a merged line (two entries can reach
+  // the same pieces by different splits); total pieces and bundles are summed.
+  function clubEntries(entries) {
+    var order = [];
+    var rows = {};
+    (entries || []).forEach(function (e) {
+      var mill = (e.mill || "").toString().trim();
+      var party = (e.party || "").trim();
+      var unit = e.lengthUnit === "in" ? "in" : "ft";
+      var key = [normalizeName(mill), normalizeName(party), e.width, e.thickness, e.length, unit].join("|");
+      if (!rows[key]) {
+        rows[key] = {
+          mill: mill, party: party, width: e.width, thickness: e.thickness,
+          length: e.length, lengthUnit: unit,
+          pcs: 0, bundles: 0, cft: 0, count: 0, munshis: [],
+        };
+        order.push(key);
+      }
+      var r = rows[key];
+      r.pcs += (e.piecesPerBundle || 1) * (e.bundles || 1);
+      r.bundles += e.bundles || 1;
+      r.cft += e.cft || 0;
+      r.count += 1;
+      var who = (e.munshi || "").trim();
+      if (who && r.munshis.indexOf(who) < 0) r.munshis.push(who);
+    });
+    return order.map(function (k) { return rows[k]; });
+  }
+
+  // Party by party, A to Z, each with its own total; mills stay as a column.
+  function masterByParty(entries) {
+    var groups = {};
+    var names = [];
+    clubEntries(entries).forEach(function (r) {
+      var key = normalizeName(r.party) || "~none";
+      if (!groups[key]) {
+        groups[key] = { party: r.party, rows: [], cft: 0, pcs: 0, bundles: 0 };
+        names.push(key);
+      }
+      var g = groups[key];
+      g.rows.push(r);
+      g.cft += r.cft;
+      g.pcs += r.pcs;
+      g.bundles += r.bundles;
+    });
+    names.sort(function (a, b) {
+      if (a === "~none") return 1;        // unnamed work sits at the bottom
+      if (b === "~none") return -1;
+      return a < b ? -1 : a > b ? 1 : 0;
+    });
+    return names.map(function (k) {
+      var g = groups[k];
+      g.rows.sort(function (x, y) {
+        if (x.mill !== y.mill) return x.mill < y.mill ? -1 : 1;
+        return (y.cft || 0) - (x.cft || 0);
+      });
+      return g;
+    });
+  }
+
+  var MASTER_HEADERS = ["Date", "Mill", "Party", "Width (in)", "Thickness (in)", "Length",
+    "Length unit", "Total pcs", "Bundles", "CFT", "Entries merged", "Entered by"];
+
+  function buildMasterCsv(entries, dateLabel, title) {
+    var lines = [];
+    if (title) lines.push(csvCell(title));
+    lines.push(MASTER_HEADERS.join(","));
+    var dayCft = 0;
+    var dayPcs = 0;
+    masterByParty(entries).forEach(function (g) {
+      g.rows.forEach(function (r) {
+        lines.push([dateLabel, r.mill, r.party, r.width, r.thickness, r.length, r.lengthUnit,
+          r.pcs, r.bundles, fmt(r.cft), r.count, r.munshis.join(" / ")].map(csvCell).join(","));
+      });
+      lines.push(["", "", csvCell((g.party || "No party").toUpperCase() + " TOTAL"), "", "", "", "",
+        g.pcs, g.bundles, fmt(g.cft), "", ""].join(","));
+      lines.push("");
+      dayCft += g.cft;
+      dayPcs += g.pcs;
+    });
+    lines.push(["", "", "DAY TOTAL", "", "", "", "", dayPcs, "", fmt(dayCft), "", ""].join(","));
+    return "\uFEFF" + lines.join("\r\n");
+  }
+
   return {
     computeCft: computeCft,
     fmt: fmt,
     normalizeName: normalizeName,
     filterClients: filterClients,
     groupByParty: groupByParty,
+    clubEntries: clubEntries,
+    masterByParty: masterByParty,
+    buildMasterCsv: buildMasterCsv,
+    MASTER_HEADERS: MASTER_HEADERS,
     buildCsv: buildCsv,
     parseClientList: parseClientList,
     HEADERS: HEADERS,
