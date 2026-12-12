@@ -578,42 +578,92 @@
   });
 
   // ---------- voice ----------
+  // iOS Safari quirks this works around: it returns nothing at all unless
+  // interimResults is on, and a lang the phone has no dictation pack for just
+  // ends silently — so a Hindi run that hears nothing retries in English once.
   var SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRec) els.micBtn.hidden = true;
 
+  var listening = null;
+
   els.micBtn.addEventListener("click", function () {
     if (!SpeechRec) return;
-    var rec = new SpeechRec();
-    rec.lang = "hi-IN";        // handles Hindi and Hinglish; English names come back in Latin
-    rec.interimResults = false;
-    rec.maxAlternatives = 5;
-    els.micBtn.classList.add("listening");
-    rec.onresult = function (ev) {
-      var res = ev.results[0];
-      var heard = [];
-      for (var i = 0; i < res.length; i++) heard.push(res[i].transcript);
-      var match = null;
-      for (var j = 0; j < heard.length && !match; j++) {
-        match = CftCore.matchParty(heard[j], state.clients);
-      }
-      if (match) { setParty(match); showToast("Party: " + match); return; }
-      askWhichParty(heard[0] || "");
-    };
-    rec.onerror = function (e) {
-      showToast(e && e.error === "not-allowed" ? "Allow the microphone to use voice" : "Could not hear it, try again");
-    };
-    rec.onend = function () { els.micBtn.classList.remove("listening"); };
-    try { rec.start(); } catch (e) { els.micBtn.classList.remove("listening"); }
+    if (listening) { stopListening(); return; }
+    openVoiceSheet("\uD83C\uDFA4 Listening\u2026 say the party name");
+    startListening("hi-IN", true);
   });
 
-  // Name not recognised: let him tap the right party once, then remember how he said it
-  function askWhichParty(spoken) {
-    if (!state.clients.length) {
-      setParty(spoken);
-      showToast(spoken ? 'Heard "' + spoken + '"' : "Nothing heard");
+  function stopListening() {
+    var rec = listening;
+    listening = null;
+    els.micBtn.classList.remove("listening");
+    if (rec) { try { rec.abort(); } catch (e) {} }
+  }
+
+  function startListening(lang, mayRetry) {
+    var rec;
+    try { rec = new SpeechRec(); } catch (e) { askWhichParty(""); return; }
+    var heard = "";
+    var failed = "";
+    rec.lang = lang;
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    rec.onresult = function (ev) {
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var t = ev.results[i][0] && ev.results[i][0].transcript;
+        if (t && t.trim()) heard = t.trim();
+      }
+      if (heard) els.voiceHeard.textContent = '\u201C' + heard + '\u201D';
+    };
+
+    rec.onerror = function (e) { failed = (e && e.error) || "error"; };
+
+    rec.onend = function () {
+      clearTimeout(rec.__timer);
+      if (listening !== rec) return;        // superseded by stop or a retry
+      listening = null;
+      els.micBtn.classList.remove("listening");
+      if (heard) { finishVoice(heard); return; }
+      if (failed === "not-allowed" || failed === "service-not-allowed") {
+        closeSheets();
+        showToast("Allow the microphone for this site, then tap the mic again");
+        return;
+      }
+      if (mayRetry) { startListening("en-IN", false); return; }
+      askWhichParty("");
+    };
+
+    listening = rec;
+    els.micBtn.classList.add("listening");
+    rec.__timer = setTimeout(function () { try { rec.stop(); } catch (e) {} }, 8000);
+    try {
+      rec.start();
+    } catch (e) {
+      clearTimeout(rec.__timer);
+      listening = null;
+      els.micBtn.classList.remove("listening");
+      askWhichParty("");
+    }
+  }
+
+  function finishVoice(spoken) {
+    var match = CftCore.matchParty(spoken, state.clients);
+    if (match) {
+      setParty(match);
+      closeSheets();
+      showToast("Party: " + match);
       return;
     }
-    els.voiceHeard.textContent = spoken ? 'Heard: "' + spoken + '"' : "Not understood";
+    askWhichParty(spoken);
+  }
+
+  // The sheet opens the moment he taps the mic, with every client already
+  // listed — voice fills it in if it works, and he can tap the name if it does
+  // not. Tapping a name after a wrong or missed hearing teaches it that name.
+  function openVoiceSheet(heading, spoken) {
+    els.voiceHeard.textContent = heading;
     els.voiceList.innerHTML = "";
     state.clients.forEach(function (c) {
       var b = document.createElement("button");
@@ -621,8 +671,9 @@
       b.className = "sheet-row sheet-row-btn";
       b.textContent = c.name;
       b.addEventListener("click", function () {
+        stopListening();
         setParty(c.name);
-        addAlias(c.name, spoken);
+        if (spoken) addAlias(c.name, spoken);
         closeSheets();
         showToast("Party: " + c.name);
       });
@@ -632,14 +683,24 @@
       var keep = document.createElement("button");
       keep.type = "button";
       keep.className = "sheet-row sheet-row-btn sheet-row-plain";
-      keep.textContent = 'Use "' + spoken + '" as a new party';
+      keep.textContent = 'Use \u201C' + spoken + '\u201D as a new party';
       keep.addEventListener("click", function () {
         setParty(spoken);
         closeSheets();
       });
       els.voiceList.appendChild(keep);
     }
-    openSheet(els.voiceSheet);
+    els.voiceSheet.hidden = false;
+  }
+
+  function askWhichParty(spoken) {
+    if (!state.clients.length) {
+      closeSheets();
+      if (spoken) { setParty(spoken); showToast('Heard \u201C' + spoken + '\u201D'); }
+      else showToast("Nothing heard \u2014 say the party name again");
+      return;
+    }
+    openVoiceSheet(spoken ? 'Heard: \u201C' + spoken + '\u201D' : "Not heard \u2014 tap the party", spoken);
   }
 
   // ---------- saved calculations ----------
@@ -761,6 +822,7 @@
   function openSheet(el) { el.hidden = false; }
 
   function closeSheets() {
+    if (listening) stopListening();
     [els.clientsSheet, els.historySheet, els.voiceSheet].forEach(function (el) { el.hidden = true; });
   }
 
