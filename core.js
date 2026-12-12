@@ -101,28 +101,6 @@
     return out;
   }
 
-  // Phone B keeps every name it already has, in its own spelling, and only
-  // gains the ones it was missing. "Ramesh  Timber" and "ramesh timber" are
-  // the same party, so a shared list can be merged again and again safely.
-  function mergeClients(existing, text) {
-    var out = (existing || []).slice();
-    var seen = {};
-    out.forEach(function (c) { seen[normalizeName(c.name)] = true; });
-    var added = [];
-    var total = 0;
-    String(text == null ? "" : text).split("\n").forEach(function (line) {
-      var name = line.trim();
-      var key = normalizeName(name);
-      if (!key) return;
-      total++;
-      if (seen[key]) return;
-      seen[key] = true;
-      out.push({ name: name });
-      added.push(name);
-    });
-    return { clients: out, added: added, total: total };
-  }
-
   return {
     computeCft: computeCft,
     fmt: fmt,
@@ -131,7 +109,6 @@
     groupByParty: groupByParty,
     buildCsv: buildCsv,
     parseClientList: parseClientList,
-    mergeClients: mergeClients,
     HEADERS: HEADERS,
   };
 });

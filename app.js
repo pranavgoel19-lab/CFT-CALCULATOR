@@ -39,7 +39,6 @@
     clientsSheet: document.getElementById("clientsSheet"),
     clientsText: document.getElementById("clientsText"),
     clientsSave: document.getElementById("clientsSave"),
-    clientsShare: document.getElementById("clientsShare"),
     historyBtn: document.getElementById("historyBtn"),
     historySheet: document.getElementById("historySheet"),
     historyList: document.getElementById("historyList"),
@@ -623,53 +622,6 @@
     openSheet(els.clientsSheet);
   });
 
-  // Sends the whole list; the other phone keeps what it has and takes only
-  // the names it was missing, so this can be sent as often as you like.
-  els.clientsShare.addEventListener("click", function () {
-    var names = state.clients.map(function (c) { return c.name; });
-    if (!names.length) return showToast("No clients saved yet");
-    var link = location.origin + location.pathname + "?clients=" + encodeURIComponent(names.join("\n"));
-    var text = (els.businessName.value.trim() || "Client list") + " — " + names.length + " parties\n\n" +
-      names.join("\n") + "\n\nTap to add the new ones on your phone:\n" + link;
-    if (navigator.share) {
-      navigator.share({ text: text }).catch(function (err) {
-        if (!err || err.name !== "AbortError") copyText(text);
-      });
-      return;
-    }
-    copyText(text);
-  });
-
-  function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        showToast("List copied — paste it in WhatsApp");
-      }).catch(function () { showToast("Could not copy the list"); });
-      return;
-    }
-    showToast("Could not copy the list");
-  }
-
-  // Opened from a shared link: add only the names this phone does not have
-  function importSharedClients() {
-    var m = /[?&]clients=([^&]*)/.exec(location.search);
-    if (!m) return;
-    var incoming = "";
-    try { incoming = decodeURIComponent(m[1].replace(/\+/g, " ")); } catch (e) { return; }
-    var res = CftCore.mergeClients(state.clients, incoming);
-    try { history.replaceState(null, "", location.pathname); } catch (e) {}   // a refresh must not ask again
-    if (!res.total) return;
-    if (!res.added.length) {
-      showToast("All " + res.total + " parties were already saved");
-      return;
-    }
-    if (!confirm("Add " + res.added.length + (res.added.length === 1 ? " new party" : " new parties") +
-        " to your client list?\n\n" + res.added.join("\n"))) return;
-    state.clients = res.clients;
-    writeJson(CLIENTS_KEY, state.clients);
-    showToast(res.added.length + (res.added.length === 1 ? " party added" : " parties added"));
-  }
-
   els.clientsSave.addEventListener("click", function () {
     state.clients = CftCore.parseClientList(els.clientsText.value);
     writeJson(CLIENTS_KEY, state.clients);
@@ -814,7 +766,6 @@
 
   // ---------- init ----------
   loadState();
-  importSharedClients();
   renderEntries();
   updateLivePreview();
 

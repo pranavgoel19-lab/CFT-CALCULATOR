@@ -44,18 +44,6 @@ var parsed = C.parseClientList(" Ramesh Timber \n\nGupta Traders\nramesh timber\
 assert.strictEqual(parsed.length, 2);                       // blank + duplicate dropped
 assert.strictEqual(parsed[0].name, "Ramesh Timber");
 
-// ---- merging a shared list ----
-var mine = [{ name: "Ramesh Timber" }, { name: "Gupta Traders" }];
-var sent = "Ramesh  Timber\ngupta traders\nAjay Wood Works\n\n";
-var merged = C.mergeClients(mine, sent);
-assert.deepStrictEqual(merged.added, ["Ajay Wood Works"]);        // only the one that is new
-assert.strictEqual(merged.total, 3);
-assert.deepStrictEqual(merged.clients.map(function (c) { return c.name; }),
-  ["Ramesh Timber", "Gupta Traders", "Ajay Wood Works"]);          // my own spelling is kept
-assert.deepStrictEqual(C.mergeClients(merged.clients, sent).added, []);   // sending it twice adds nothing
-assert.deepStrictEqual(C.mergeClients([], "A\nB").added, ["A", "B"]);     // a fresh phone takes the lot
-assert.deepStrictEqual(C.mergeClients(mine, "").added, []);
-
 // ---- CSV ----
 var csv = C.buildCsv([{
   date: "12/12/2026",
