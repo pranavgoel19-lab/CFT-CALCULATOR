@@ -15,18 +15,10 @@
 <div class="signin" id="signinScreen" hidden>
   <div class="signin-card">
     <div class="signin-title">CFT Calculator</div>
-    <p class="signin-hint">One-time setup — the owner does this once on each phone. After this the app opens straight to the calculator.</p>
+    <p class="signin-hint">Just your name, once. After this the app opens straight to the calculator.</p>
     <div class="field">
-      <label for="signinEmail">Login</label>
-      <input id="signinEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="munshi1@cftcalc.app">
-    </div>
-    <div class="field">
-      <label for="signinPass">Password</label>
-      <input id="signinPass" type="password" autocomplete="current-password">
-    </div>
-    <div class="field">
-      <label for="signinName">Munshi&rsquo;s name</label>
-      <input id="signinName" type="text" placeholder="Shown on the master sheet">
+      <label for="signinName">Your name</label>
+      <input id="signinName" type="text" placeholder="Shown to the office">
     </div>
     <button type="button" id="signinBtn" class="btn btn-primary btn-block">Start</button>
     <div class="signin-error" id="signinError"></div>
@@ -160,7 +152,27 @@
     <p class="sheet-hint" id="clientsHint">One name on each line. Paste the whole list in one go.</p>
     <textarea id="clientsText" rows="10" placeholder="Ramesh Timber&#10;Omkar Saw Mill&#10;Bela Bhai Jalau"></textarea>
     <button type="button" id="clientsSave" class="btn btn-primary btn-block">Save list</button>
-    <div class="who-line"><span id="whoAmI"></span><button type="button" id="signoutBtn" class="who-signout" hidden>Sign out</button></div>
+    <div class="who-line"><span id="whoAmI"></span><button type="button" id="ownerLoginBtn" class="who-signout">Owner login</button><button type="button" id="signoutBtn" class="who-signout" hidden>Sign out</button></div>
+  </div>
+</div>
+
+<div class="sheet" id="ownerSheet" hidden>
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <h2>Owner login</h2>
+      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <p class="sheet-hint">Only the owner needs this. It unlocks the client list and the master sheet on this phone.</p>
+    <div class="field">
+      <label for="ownerEmail">Login</label>
+      <input id="ownerEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner@cftcalc.app">
+    </div>
+    <div class="field">
+      <label for="ownerPass">Password</label>
+      <input id="ownerPass" type="password" autocomplete="current-password">
+    </div>
+    <button type="button" id="ownerBtn" class="btn btn-primary btn-block">Sign in</button>
+    <div class="signin-error" id="ownerError"></div>
   </div>
 </div>
 

@@ -44,8 +44,12 @@
     whoAmI: document.getElementById("whoAmI"),
     signoutBtn: document.getElementById("signoutBtn"),
     signinScreen: document.getElementById("signinScreen"),
-    signinEmail: document.getElementById("signinEmail"),
-    signinPass: document.getElementById("signinPass"),
+    ownerSheet: document.getElementById("ownerSheet"),
+    ownerEmail: document.getElementById("ownerEmail"),
+    ownerPass: document.getElementById("ownerPass"),
+    ownerBtn: document.getElementById("ownerBtn"),
+    ownerError: document.getElementById("ownerError"),
+    ownerLoginBtn: document.getElementById("ownerLoginBtn"),
     signinName: document.getElementById("signinName"),
     signinBtn: document.getElementById("signinBtn"),
     signinError: document.getElementById("signinError"),
@@ -333,6 +337,15 @@
       munshi: state.munshi,
       mill: currentMill(),
       day: dayKey(Date.now()),
+    }, function (ids) {
+      ids.forEach(function (pair) {
+        state.entries.forEach(function (e) {
+          if (e.id === pair.localId) e.cloudId = "";
+        });
+      });
+      saveEntries();
+      renderSentLine();
+      showToast("The office did not accept these rows — tell the owner");
     }).then(function (ids) {
       ids.forEach(function (pair) {
         state.entries.forEach(function (e) {
@@ -736,10 +749,7 @@
     state.cloudOn = true;
 
     CftCloud.onAuth(function (user) {
-      els.signinScreen.hidden = !!user;
       if (!user) return;
-      els.whoAmI.textContent = (state.munshi ? state.munshi + " — " : "") + user.email;
-      els.signoutBtn.hidden = false;
       applyRole();
     });
 
@@ -750,11 +760,13 @@
       if (!els.clientsSheet.hidden) els.clientsText.value = names.join("\n");
     });
 
-    if (!CftCloud.user()) els.signinScreen.hidden = false;
   }
 
   function applyRole() {
     var owner = CftCloud.isOwner();
+    els.whoAmI.textContent = owner ? CftCloud.ownerEmail : (state.munshi || "This phone");
+    els.ownerLoginBtn.hidden = owner;
+    els.signoutBtn.hidden = !owner;
     els.clientsText.readOnly = !owner;
     els.clientsSave.hidden = !owner;
     els.masterBtn.hidden = !owner;
@@ -763,25 +775,41 @@
       : "This list comes from the owner's phone and updates by itself.";
   }
 
+  // Asked once on a new phone, so the master sheet can say whose work it is.
   els.signinBtn.addEventListener("click", function () {
-    var email = els.signinEmail.value.trim();
-    var pass = els.signinPass.value;
-    if (!email || !pass) { els.signinError.textContent = "Type the login and password"; return; }
+    var name = els.signinName.value.trim();
+    if (!name) { els.signinError.textContent = "Type your name"; return; }
+    state.munshi = name;
+    try { localStorage.setItem(MUNSHI_KEY, name); } catch (e) {}
     els.signinError.textContent = "";
-    els.signinBtn.disabled = true;
+    els.signinScreen.hidden = true;
+    if (state.cloudOn) applyRole();
+  });
+
+  els.ownerLoginBtn.addEventListener("click", function () {
+    els.ownerError.textContent = "";
+    openSheet(els.ownerSheet);
+  });
+
+  els.ownerBtn.addEventListener("click", function () {
+    var email = els.ownerEmail.value.trim();
+    var pass = els.ownerPass.value;
+    if (!email || !pass) { els.ownerError.textContent = "Type the login and password"; return; }
+    els.ownerError.textContent = "";
+    els.ownerBtn.disabled = true;
     CftCloud.signIn(email, pass).then(function () {
-      state.munshi = els.signinName.value.trim();
-      try { localStorage.setItem(MUNSHI_KEY, state.munshi); } catch (e) {}
-      els.signinPass.value = "";
+      els.ownerPass.value = "";
+      closeSheets();
+      showToast("Owner phone — client list and master sheet unlocked");
     }).catch(function (err) {
-      els.signinError.textContent = CftCloud.message(err);
+      els.ownerError.textContent = CftCloud.message(err);
     }).then(function () {
-      els.signinBtn.disabled = false;
+      els.ownerBtn.disabled = false;
     });
   });
 
   els.signoutBtn.addEventListener("click", function () {
-    if (!confirm("Sign this phone out? The owner will have to set it up again.")) return;
+    if (!confirm("Sign out of the owner login on this phone?")) return;
     CftCloud.signOut().then(function () { location.reload(); });
   });
 
@@ -973,10 +1001,10 @@
   function openSheet(el) { el.hidden = false; }
 
   function closeSheets() {
-    [els.clientsSheet, els.historySheet, els.masterSheet].forEach(function (el) { el.hidden = true; });
+    [els.clientsSheet, els.historySheet, els.masterSheet, els.ownerSheet].forEach(function (el) { el.hidden = true; });
   }
 
-  [els.clientsSheet, els.historySheet, els.masterSheet].forEach(function (el) {
+  [els.clientsSheet, els.historySheet, els.masterSheet, els.ownerSheet].forEach(function (el) {
     el.addEventListener("click", function (e) {
       if (e.target === el || e.target.closest("[data-close]")) closeSheets();
     });
@@ -984,6 +1012,7 @@
 
   // ---------- init ----------
   loadState();
+  if (!state.munshi) els.signinScreen.hidden = false;
   startCloud();
   renderEntries();
   updateLivePreview();

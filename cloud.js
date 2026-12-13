@@ -23,6 +23,7 @@ window.CftCloud = (function () {
   var authWatchers = [];
   var clientWatchers = [];
   var stopClients = null;
+  var anonTried = false;
 
   function available() {
     return typeof firebase !== "undefined" && !!firebase.initializeApp;
@@ -40,8 +41,20 @@ window.CftCloud = (function () {
       if (stopClients) { stopClients(); stopClients = null; }
       if (user) watchClients();
       authWatchers.forEach(function (cb) { cb(user); });
+      // No login for the munshis: the phone signs itself in, silently, once ever.
+      if (!user && !anonTried) { anonTried = true; signInAnon(); }
     });
     return true;
+  }
+
+  // Signs the phone in with no login box at all. The account it gets is kept
+  // on the phone for good, so this happens once and never shows the munshi
+  // anything. Without signal it simply fails and the app works on its own.
+  function signInAnon() {
+    if (!auth) return Promise.reject(new Error("offline"));
+    return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(function () {
+      return auth.signInAnonymously();
+    }).catch(function () {});
   }
 
   function signIn(email, password) {
@@ -75,7 +88,7 @@ window.CftCloud = (function () {
   // Entries are written when a munshi finishes a shipment. Firestore keeps
   // them on the phone and sends them itself, so a yard with no signal only
   // means the office sees them a little later.
-  function submitEntries(entries, meta) {
+  function submitEntries(entries, meta, onRefused) {
     if (!db || !user) return Promise.reject(new Error("not signed in"));
     var batch = db.batch();
     var ids = [];
@@ -97,7 +110,10 @@ window.CftCloud = (function () {
         createdAt: firebase.firestore.FieldValue.serverTimestamp(),
       });
     });
-    batch.commit();                 // not awaited: the SDK owns the retry
+    // Not awaited: with no signal the SDK holds the write and sends it later.
+    // A refusal (wrong rules, say) is different — the office will never get
+    // these rows, so the phone must stop claiming they are sent.
+    batch.commit().catch(function (err) { if (onRefused) onRefused(ids, err); });
     return Promise.resolve(ids);
   }
 
@@ -138,6 +154,7 @@ window.CftCloud = (function () {
     init: init,
     available: available,
     signIn: signIn,
+    signInAnon: signInAnon,
     signOut: signOut,
     saveClients: saveClients,
     submitEntries: submitEntries,
