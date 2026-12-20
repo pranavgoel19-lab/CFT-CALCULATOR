@@ -14,7 +14,6 @@ window.CftCloud = (function () {
     appId: "1:395290334285:web:cabf2c3a5debddc094f804"
   };
 
-  var OWNER_EMAIL = "owner@cftcalc.app";
   var CLIENTS_DOC = "config/clients";
 
   var db = null;
@@ -57,18 +56,6 @@ window.CftCloud = (function () {
     }).catch(function () {});
   }
 
-  function signIn(email, password) {
-    if (!auth) return Promise.reject(new Error("offline"));
-    // the session is kept until someone signs out, so a munshi signs in once ever
-    return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(function () {
-      return auth.signInWithEmailAndPassword(String(email).trim(), password);
-    });
-  }
-
-  function signOut() {
-    return auth ? auth.signOut() : Promise.resolve();
-  }
-
   function watchClients() {
     stopClients = db.doc(CLIENTS_DOC).onSnapshot(function (snap) {
       var names = (snap.exists && snap.data().names) || [];
@@ -77,11 +64,10 @@ window.CftCloud = (function () {
   }
 
   function saveClients(names) {
-    if (!db || !isOwner()) return Promise.reject(new Error("not the owner"));
+    if (!db) return Promise.reject(new Error("offline"));
     return db.doc(CLIENTS_DOC).set({
       names: names,
       updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      updatedBy: user ? user.email : "",
     });
   }
 
@@ -122,9 +108,10 @@ window.CftCloud = (function () {
     db.collection("entries").doc(cloudId).delete().catch(function () {});
   }
 
-  // The owner's view of one day, from every munshi at every mill.
+  // One day's work, from every munshi at every mill. Any phone may read it:
+  // the owner asked for it open, so a munshi can see the day's total too.
   function fetchDay(day) {
-    if (!db || !isOwner()) return Promise.reject(new Error("not the owner"));
+    if (!db) return Promise.reject(new Error("offline"));
     return db.collection("entries").where("day", "==", day).get().then(function (snap) {
       var out = [];
       snap.forEach(function (d) {
@@ -136,35 +123,16 @@ window.CftCloud = (function () {
     });
   }
 
-  function isOwner() {
-    return !!user && user.email === OWNER_EMAIL;
-  }
-
-  function message(err) {
-    var code = (err && err.code) || "";
-    if (code === "auth/invalid-email") return "That does not look like one of the app's logins";
-    if (code === "auth/invalid-credential" || code === "auth/wrong-password" ||
-        code === "auth/user-not-found") return "Wrong login or password";
-    if (code === "auth/network-request-failed") return "No internet — connect and try again";
-    if (code === "auth/too-many-requests") return "Too many tries, wait a minute";
-    return "Could not sign in, try again";
-  }
-
   return {
     init: init,
     available: available,
-    signIn: signIn,
     signInAnon: signInAnon,
-    signOut: signOut,
     saveClients: saveClients,
     submitEntries: submitEntries,
     removeEntry: removeEntry,
     fetchDay: fetchDay,
-    isOwner: isOwner,
-    ownerEmail: OWNER_EMAIL,
     user: function () { return user; },
     onAuth: function (cb) { authWatchers.push(cb); if (user) cb(user); },
     onClients: function (cb) { clientWatchers.push(cb); },
-    message: message,
   };
 })();

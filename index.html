@@ -31,7 +31,7 @@
       <input id="millNo" class="business-name" inputmode="numeric" placeholder="Mill No." />
       <button type="button" id="clientsBtn" class="icon-btn" aria-label="Client list">&#128101;</button>
       <button type="button" id="historyBtn" class="icon-btn" aria-label="Saved calculations">&#128203;</button>
-      <button type="button" id="masterBtn" class="icon-btn" aria-label="Master sheet" hidden>&#128202;</button>
+      <button type="button" id="masterBtn" class="icon-btn" aria-label="Master sheet">&#128202;</button>
     </div>
     <div class="topbar-sub">CFT Calculator</div>
   </div>
@@ -149,30 +149,10 @@
       <h2>Our Clients</h2>
       <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
     </div>
-    <p class="sheet-hint" id="clientsHint">One name on each line. Paste the whole list in one go.</p>
+    <p class="sheet-hint">One name on each line. Saving sends this list to every phone.</p>
     <textarea id="clientsText" rows="10" placeholder="Ramesh Timber&#10;Omkar Saw Mill&#10;Bela Bhai Jalau"></textarea>
     <button type="button" id="clientsSave" class="btn btn-primary btn-block">Save list</button>
-    <div class="who-line"><span id="whoAmI"></span><button type="button" id="ownerLoginBtn" class="who-signout">Owner login</button><button type="button" id="signoutBtn" class="who-signout" hidden>Sign out</button></div>
-  </div>
-</div>
-
-<div class="sheet" id="ownerSheet" hidden>
-  <div class="sheet-card">
-    <div class="sheet-head">
-      <h2>Owner login</h2>
-      <button type="button" class="sheet-close" data-close aria-label="Close">&times;</button>
-    </div>
-    <p class="sheet-hint">Only the owner needs this. It unlocks the client list and the master sheet on this phone.</p>
-    <div class="field">
-      <label for="ownerEmail">Login</label>
-      <input id="ownerEmail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="owner@cftcalc.app">
-    </div>
-    <div class="field">
-      <label for="ownerPass">Password</label>
-      <input id="ownerPass" type="password" autocomplete="current-password">
-    </div>
-    <button type="button" id="ownerBtn" class="btn btn-primary btn-block">Sign in</button>
-    <div class="signin-error" id="ownerError"></div>
+    <div class="who-line"><span id="whoAmI"></span></div>
   </div>
 </div>
 

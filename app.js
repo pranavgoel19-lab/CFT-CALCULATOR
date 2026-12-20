@@ -40,16 +40,8 @@
     clientsSheet: document.getElementById("clientsSheet"),
     clientsText: document.getElementById("clientsText"),
     clientsSave: document.getElementById("clientsSave"),
-    clientsHint: document.getElementById("clientsHint"),
     whoAmI: document.getElementById("whoAmI"),
-    signoutBtn: document.getElementById("signoutBtn"),
     signinScreen: document.getElementById("signinScreen"),
-    ownerSheet: document.getElementById("ownerSheet"),
-    ownerEmail: document.getElementById("ownerEmail"),
-    ownerPass: document.getElementById("ownerPass"),
-    ownerBtn: document.getElementById("ownerBtn"),
-    ownerError: document.getElementById("ownerError"),
-    ownerLoginBtn: document.getElementById("ownerLoginBtn"),
     signinName: document.getElementById("signinName"),
     signinBtn: document.getElementById("signinBtn"),
     signinError: document.getElementById("signinError"),
@@ -725,10 +717,6 @@
   els.clientsSave.addEventListener("click", function () {
     var parsed = CftCore.parseClientList(els.clientsText.value);
     var names = parsed.map(function (c) { return c.name; });
-    if (state.cloudOn && !CftCloud.isOwner()) {
-      showToast("Only the owner's phone can change this list");
-      return;
-    }
     state.clients = parsed;
     writeJson(CLIENTS_KEY, state.clients);
     if (state.cloudOn) {
@@ -763,16 +751,7 @@
   }
 
   function applyRole() {
-    var owner = CftCloud.isOwner();
-    els.whoAmI.textContent = owner ? CftCloud.ownerEmail : (state.munshi || "This phone");
-    els.ownerLoginBtn.hidden = owner;
-    els.signoutBtn.hidden = !owner;
-    els.clientsText.readOnly = !owner;
-    els.clientsSave.hidden = !owner;
-    els.masterBtn.hidden = !owner;
-    els.clientsHint.textContent = owner
-      ? "One name on each line. Saving sends this list to every phone."
-      : "This list comes from the owner's phone and updates by itself.";
+    els.whoAmI.textContent = state.munshi || "This phone";
   }
 
   // Asked once on a new phone, so the master sheet can say whose work it is.
@@ -784,33 +763,6 @@
     els.signinError.textContent = "";
     els.signinScreen.hidden = true;
     if (state.cloudOn) applyRole();
-  });
-
-  els.ownerLoginBtn.addEventListener("click", function () {
-    els.ownerError.textContent = "";
-    openSheet(els.ownerSheet);
-  });
-
-  els.ownerBtn.addEventListener("click", function () {
-    var email = els.ownerEmail.value.trim();
-    var pass = els.ownerPass.value;
-    if (!email || !pass) { els.ownerError.textContent = "Type the login and password"; return; }
-    els.ownerError.textContent = "";
-    els.ownerBtn.disabled = true;
-    CftCloud.signIn(email, pass).then(function () {
-      els.ownerPass.value = "";
-      closeSheets();
-      showToast("Owner phone — client list and master sheet unlocked");
-    }).catch(function (err) {
-      els.ownerError.textContent = CftCloud.message(err);
-    }).then(function () {
-      els.ownerBtn.disabled = false;
-    });
-  });
-
-  els.signoutBtn.addEventListener("click", function () {
-    if (!confirm("Sign out of the owner login on this phone?")) return;
-    CftCloud.signOut().then(function () { location.reload(); });
   });
 
   // ---------- saved calculations ----------
@@ -936,7 +888,7 @@
     showToast("Excel file saved to your phone");
   }
 
-  // ---------- master sheet (owner only) ----------
+  // ---------- master sheet (every phone) ----------
   els.masterBtn.addEventListener("click", function () {
     if (!els.masterDate.value) els.masterDate.value = dayKey(Date.now());
     openSheet(els.masterSheet);
@@ -1001,10 +953,10 @@
   function openSheet(el) { el.hidden = false; }
 
   function closeSheets() {
-    [els.clientsSheet, els.historySheet, els.masterSheet, els.ownerSheet].forEach(function (el) { el.hidden = true; });
+    [els.clientsSheet, els.historySheet, els.masterSheet].forEach(function (el) { el.hidden = true; });
   }
 
-  [els.clientsSheet, els.historySheet, els.masterSheet, els.ownerSheet].forEach(function (el) {
+  [els.clientsSheet, els.historySheet, els.masterSheet].forEach(function (el) {
     el.addEventListener("click", function (e) {
       if (e.target === el || e.target.closest("[data-close]")) closeSheets();
     });
